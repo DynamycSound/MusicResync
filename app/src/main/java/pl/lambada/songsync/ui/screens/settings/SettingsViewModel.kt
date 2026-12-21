@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.lambada.songsync.R
+import pl.lambada.songsync.data.remote.UpdateChecker
 import pl.lambada.songsync.data.remote.UpdateService
 import pl.lambada.songsync.data.remote.UpdateState
 import pl.lambada.songsync.util.showToast
@@ -47,6 +48,7 @@ class SettingsViewModel(
                         context.getString(R.string.up_to_date),
                         long = false
                     )
+                    is UpdateState.UpdateAvailable -> UpdateChecker.report(it.release)
                     else -> { }
                 }
             }

@@ -108,6 +108,16 @@ class LyricsFetchViewModel(
 
     private val matcher = SmartLyricsMatcher(providerService = lyricsProviderService)
 
+    private var autoSearchStarted = false
+
+    /** Runs the automatic first search once. The screen comes back into composition after "Adjust timing", and
+     *  then it should show the same result again instead of searching from scratch. */
+    fun startAutoSearchOnce(context: Context) {
+        if (autoSearchStarted || source == null) return
+        autoSearchStarted = true
+        loadSongInfo(context)
+    }
+
     fun loadSongInfo(context: Context, tryingAgain: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             queryState = QueryStatus.Pending
@@ -306,10 +316,6 @@ class LyricsFetchViewModel(
             source?.filePath,
         )
 
-    fun markLyricsWillBeSavedByPlayer() {
-        hasPersistedLyricsChange = true
-    }
-
     /** Downloads and embeds the chosen cover into the local audio file (off the main thread). */
     fun embedCover(url: String, context: Context) {
         val path = cachePath ?: run {
@@ -332,10 +338,14 @@ class LyricsFetchViewModel(
     fun buildLrc(lyrics: String, song: SongInfo, context: Context): String =
         generateLrcContent(song, lyrics, context.getString(R.string.generated_using), lrcOffset, userSettingsController.directlyModifyTimestamps)
 
-    /** Saves plain (unsynced) lyrics chosen from the "no synced lyrics" prompt and records it as UNSYNCED. */
+    /** Saves plain (unsynced) lyrics chosen from the "no synced lyrics" prompt where the "Save lyrics as" setting
+     *  says (a .lrc file, inside the song, or both), and records the song as UNSYNCED. */
     fun acceptPlainLyrics(plainLyrics: String, song: SongInfo, context: Context) {
         val path = cachePath
-        saveLyricsToFile(plainLyrics, song, path, context, context.getString(R.string.generated_using))
+        val mode = userSettingsController.lyricsSaveMode
+        if (mode.writesLrc) saveLyricsToFile(plainLyrics, song, path, context, context.getString(R.string.generated_using))
+        val embedded = mode.embeds && embedLyrics(plainLyrics, path, context, song)
+        if (!mode.writesLrc && !embedded) return
         path?.let { p ->
             SongCache.update(p) { prev -> (prev ?: SongCacheEntry(LyricState.UNSYNCED)).copy(state = LyricState.UNSYNCED) }
         }
@@ -391,15 +401,16 @@ class LyricsFetchViewModel(
         }
     }
 
+    /** Embeds the lyrics in the audio file's tags. Returns whether it worked (a toast tells the user either way). */
     fun embedLyrics(
         lyrics: String,
         filePath: String?,
         context: Context,
         song: SongInfo
-    ) {
+    ): Boolean {
         val lrcContent = generateLrcContent(song, lyrics, context.getString(R.string.generated_using), lrcOffset, userSettingsController.directlyModifyTimestamps)
 
-        runCatching {
+        return runCatching {
             embedLyricsInFile(
                 context = context,
                 filePath = if (filePath != null && filePath.isNotEmpty()) filePath else throw NullPointerException("File path is null"),
@@ -414,7 +425,7 @@ class LyricsFetchViewModel(
                 hasPersistedLyricsChange = true
                 showToast(context, R.string.embedded_lyrics_in_file)
             } else showToast(context, context.getString(R.string.error))
-        }
+        }.getOrDefault(false)
     }
 
 }

@@ -53,8 +53,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -97,6 +99,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.lambada.songsync.R
+import pl.lambada.songsync.domain.model.LyricsSaveMode
 import pl.lambada.songsync.ui.components.PanelButton
 import pl.lambada.songsync.ui.components.PanelSide
 import pl.lambada.songsync.ui.components.PopupPanel
@@ -110,12 +113,12 @@ import pl.lambada.songsync.util.applyOffsetToLyrics
 import pl.lambada.songsync.util.buildNeutralLrc
 import pl.lambada.songsync.util.embedCoverInFile
 import pl.lambada.songsync.util.embedLyricsInFile
+import pl.lambada.songsync.util.removeEmbeddedLyrics
 import pl.lambada.songsync.util.getFileDescriptorFromPath
 import pl.lambada.songsync.util.parseOffsetTagMs
 import pl.lambada.songsync.util.parseSyncedLrc
 import pl.lambada.songsync.util.cache.SongCache
 import pl.lambada.songsync.util.cache.SongCacheEntry
-import pl.lambada.songsync.util.ext.BackPressHandler
 import pl.lambada.songsync.util.matching.LyricState
 import pl.lambada.songsync.util.showToast
 import pl.lambada.songsync.util.toCrlf
@@ -150,9 +153,13 @@ fun SyncedLyricsPlayerScreen(
     songName: String,
     artists: String,
     onBack: () -> Unit,
+    /** Where Apply leaves to after saving. From "Adjust timing" that is Home; otherwise the same as [onBack]. */
+    onSaved: () -> Unit = onBack,
+    /** Where Apply writes the lyrics: a .lrc file, inside the song, or both (the "Save lyrics as" setting). */
+    saveMode: LyricsSaveMode = LyricsSaveMode.LRC,
     onFindOnline: () -> Unit = {},
-    /** When arriving from "Adjust timing", the (not-yet-saved) lyrics are passed here so nothing is written
-     *  until the user presses Apply or leaves via Back. Null when opening an already-saved song from Home. */
+    /** When arriving from "Adjust timing", the (not-yet-saved) lyrics are passed here. Nothing is written until
+     *  the user presses Apply; Back discards. Null when opening an already-saved song from Home. */
     initialLyrics: String? = null,
     /** Optional cover fetcher used by the overflow-menu thumbnail action. */
     onRequestCovers: (suspend () -> List<String>)? = null,
@@ -163,7 +170,8 @@ fun SyncedLyricsPlayerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val autoSaveOnExit = initialLyrics != null
+    // Opened from "Adjust timing" with lyrics that aren't saved yet (as opposed to a saved song opened from Home).
+    val previewMode = initialLyrics != null
     var menuExpanded by remember { mutableStateOf(false) }
     var showThumbnailPicker by remember { mutableStateOf(false) }
     var hasCover by remember(filePath) { mutableStateOf<Boolean?>(null) }
@@ -276,28 +284,45 @@ fun SyncedLyricsPlayerScreen(
         return if (total != 0) applyOffsetToLyrics(neutralBase, total) else neutralBase
     }
 
-    // Persists the lyrics with the chosen timing, remembers the total offset for next time, marks the song as
-    // having lyrics, and returns to Home (where the row now shows a green note). Player Apply ALWAYS bakes the
-    // offset directly into the timestamps and strips any [offset:] tag. This is deliberate: external players are
-    // inconsistent about honouring offset tags, while directly shifted timestamps work everywhere and match what
-    // the user expects from an explicit timing adjustment.
+    var saving by remember { mutableStateOf(false) }
+
+    // Persists the lyrics with the chosen timing where the "Save lyrics as" setting says (a .lrc file, inside the
+    // song, or both), remembers the total offset for next time, marks the song as having lyrics, and leaves via
+    // [onSaved]. Player Apply ALWAYS bakes the offset directly into the timestamps and strips any [offset:] tag:
+    // external players are inconsistent about honouring offset tags, while directly shifted timestamps work
+    // everywhere and match what the user expects from an explicit timing adjustment.
     fun saveSync() {
+        if (saving) return
         val total = offsetMs.roundToInt()
         val output = currentTunedLrc()
         if (output.isBlank()) { onBack(); return }
         val file = File(filePath.substringBeforeLast('.') + ".lrc")
-        runCatching {
-            // Bake the shift into the timestamps; ensure no stray offset tag remains. Player Apply intentionally
-            // ignores the global "offset tag vs direct shift" preference and always writes the real shifted timing.
-            file.writeText(output.toCrlf())
+        saving = true
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                // In "inside the song" mode no new .lrc is made, but one that is already there is updated too:
+                // the player and many music apps read the sidecar first, so a stale one would hide the new timing.
+                val lrcOk = if (saveMode.writesLrc || file.exists()) {
+                    runCatching { file.writeText(output.toCrlf()) }.isSuccess
+                } else true
+                // embedLyricsInFile returns false (without throwing) when the tag write fails or is denied.
+                val embedOk = if (saveMode.embeds) {
+                    runCatching { embedLyricsInFile(context, filePath, output) }.getOrDefault(false)
+                } else true
+                lrcOk && embedOk
+            }
+            saving = false
+            if (!saved) {
+                showToast(context, context.getString(R.string.error))
+                return@launch
+            }
             lrcText = output
             // Remember the offset + that this song now has (synced) lyrics, keeping any provider memory.
             SongCache.update(filePath) { prev ->
                 (prev ?: SongCacheEntry(LyricState.HAS_LYRICS)).copy(state = LyricState.HAS_LYRICS, offsetMs = total)
             }
-        }.onSuccess {
             showToast(context, context.getString(R.string.sync_saved))
-            onBack()
+            onSaved()
         }
     }
 
@@ -323,13 +348,6 @@ fun SyncedLyricsPlayerScreen(
                 )
             }
         }
-    }
-
-    fun exitPlayer() {
-        // When the player was opened from "Adjust timing & preview", the lyrics exist only in-memory until the
-        // user confirms them. Back should behave like Apply for this preview flow so returning to Search/Home
-        // doesn't discard the synced lyrics and reopen the song as "No synced lyrics found".
-        if (autoSaveOnExit) saveSync() else onBack()
     }
 
     // Poll playback position while playing.
@@ -442,9 +460,36 @@ fun SyncedLyricsPlayerScreen(
         }
     }
 
-    BackPressHandler(enabled = autoSaveOnExit && !menuExpanded && !showThumbnailPicker) { exitPlayer() }
-    // Registered after the exit handler, so Back closes an open panel first.
+    // Back never saves (issue #23): from "Adjust timing" it returns to the search result, where the lyrics are
+    // still unsaved and can be saved, embedded or discarded. Only Apply writes anything. For a saved song opened
+    // from Home, Back asks first when the timing or the lyrics were changed and not applied, so a nudge isn't
+    // lost without a word. Back closes an open panel first.
+    var cleanOffsetMs by remember(filePath) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(lyricsLoaded) { if (lyricsLoaded && cleanOffsetMs == null) cleanOffsetMs = offsetMs.roundToInt() }
+    val unsavedChanges = !previewMode && !lrcText.isNullOrBlank() &&
+        (onlineFrom != null || (cleanOffsetMs != null && offsetMs.roundToInt() != cleanOffsetMs))
+    var showLeaveDialog by remember { mutableStateOf(false) }
+    fun leave() { if (unsavedChanges) showLeaveDialog = true else onBack() }
+    BackHandler(enabled = unsavedChanges && !showLeaveDialog) { leave() }
     BackHandler(enabled = timingOpen || sourceOpen) { timingOpen = false; sourceOpen = false }
+
+    if (showLeaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = { Text(stringResource(R.string.player_unsaved_title)) },
+            text = { Text(stringResource(R.string.player_unsaved_prompt)) },
+            confirmButton = {
+                Button(onClick = { showLeaveDialog = false; saveSync() }, enabled = !saving) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false; onBack() }) {
+                    Text(stringResource(R.string.player_discard))
+                }
+            },
+        )
+    }
 
     // The page takes its colours from the song's cover, like the Now Playing page.
     ArtworkBackdrop(palette) { colors ->
@@ -474,7 +519,7 @@ fun SyncedLyricsPlayerScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { exitPlayer() }) {
+                    IconButton(onClick = ::leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -502,14 +547,28 @@ fun SyncedLyricsPlayerScreen(
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
-                                runCatching { File(filePath.substringBeforeLast('.') + ".lrc").delete() }
-                                // Mark the song as having no lyrics straight away so Home shows a red note and
-                                // tapping it opens the finder (not this player) — no async disk-scan race.
-                                SongCache.update(filePath) { prev ->
-                                    (prev ?: SongCacheEntry(LyricState.NO_LYRICS)).copy(state = LyricState.NO_LYRICS, offsetMs = 0)
-                                }
                                 runCatching { player.pause() }
-                                onBack()
+                                isPlaying = false
+                                scope.launch {
+                                    // Both places lyrics can live: the sidecar .lrc and the song's own tags (the
+                                    // "In the song" save option). Leaving the tags would bring the lyrics back.
+                                    val removed = withContext(Dispatchers.IO) {
+                                        val lrc = File(filePath.substringBeforeLast('.') + ".lrc")
+                                        val lrcGone = !lrc.exists() || runCatching { lrc.delete() }.getOrDefault(false)
+                                        removeEmbeddedLyrics(context, filePath) && lrcGone
+                                    }
+                                    if (!removed) {
+                                        showToast(context, context.getString(R.string.error))
+                                        return@launch
+                                    }
+                                    // Mark the song as having no lyrics straight away so Home shows a red note and
+                                    // tapping it opens the finder (not this player) — no async disk-scan race.
+                                    SongCache.update(filePath) { prev ->
+                                        (prev ?: SongCacheEntry(LyricState.NO_LYRICS)).copy(state = LyricState.NO_LYRICS, offsetMs = 0)
+                                    }
+                                    showToast(context, context.getString(R.string.lyrics_removed))
+                                    onBack()
+                                }
                             }
                         )
                         if (onRequestCovers != null) {
@@ -562,7 +621,7 @@ fun SyncedLyricsPlayerScreen(
                         if (!originalLrc.isNullOrBlank()) {
                             Spacer(Modifier.height(16.dp))
                             FilledTonalButton(onClick = { pickSource(PlayerSource.Original) }) {
-                                Text(stringResource(if (autoSaveOnExit) R.string.source_picked else R.string.source_saved))
+                                Text(stringResource(if (previewMode) R.string.source_picked else R.string.source_saved))
                             }
                         }
                     }
@@ -612,7 +671,7 @@ fun SyncedLyricsPlayerScreen(
                         }
                         // Where the lyrics on screen came from, as on the Now Playing page.
                         val from = onlineFrom
-                        if (from != null || !autoSaveOnExit) {
+                        if (from != null || !previewMode) {
                             item {
                                 Text(
                                     text = from?.let { stringResource(R.string.player_source_preview, it.displayName) }
@@ -653,7 +712,7 @@ fun SyncedLyricsPlayerScreen(
                 ) {
                     if (!originalLrc.isNullOrBlank()) {
                         SourceRow(
-                            label = stringResource(if (autoSaveOnExit) R.string.source_picked else R.string.source_saved),
+                            label = stringResource(if (previewMode) R.string.source_picked else R.string.source_saved),
                             detail = null,
                             selected = source == PlayerSource.Original,
                             onClick = { pickSource(PlayerSource.Original) },
@@ -750,7 +809,7 @@ fun SyncedLyricsPlayerScreen(
                         }
                         Button(
                             onClick = { saveSync() },
-                            enabled = !searching && sourceMessage == null,
+                            enabled = !searching && !saving && sourceMessage == null,
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF1565C0),

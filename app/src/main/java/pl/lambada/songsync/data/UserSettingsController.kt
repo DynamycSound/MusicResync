@@ -2,17 +2,20 @@ package pl.lambada.songsync.data
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import pl.lambada.songsync.domain.model.LyricsSaveMode
 import pl.lambada.songsync.domain.model.SortOrders
 import pl.lambada.songsync.domain.model.SortValues
 import pl.lambada.songsync.util.Providers
@@ -187,6 +190,18 @@ class UserSettingsController(private val dataStore: DataStore<Preferences>) {
     )
         private set
 
+    // Issue #23: where saved lyrics go (a .lrc file, inside the song, or both). Defaults to .lrc, as before.
+    var lyricsSaveMode by mutableStateOf(LyricsSaveMode.fromKey(prefs[lyricsSaveModeKey]))
+        private set
+
+    // The newest release the "update available" popup was shown for, and how many times. The popup appears on the
+    // first launches after a release comes out; after that only the top-bar button stays.
+    var updatePopupTag by mutableStateOf(prefs[updatePopupTagKey])
+        private set
+
+    var updatePopupCount by mutableIntStateOf(prefs[updatePopupCountKey] ?: 0)
+        private set
+
     fun updatePassedInit(to: Boolean) {
         dataStore.set(passedInitKey, to)
         passedInit = to
@@ -334,6 +349,27 @@ class UserSettingsController(private val dataStore: DataStore<Preferences>) {
         dataStore.set(sortByKey, to.name)
         sortBy = to
     }
+
+    /** Also points the batch "save .lrc" / "embed" switches at the new choice; they stay adjustable per run. */
+    fun updateLyricsSaveMode(to: LyricsSaveMode) {
+        dataStore.set(lyricsSaveModeKey, to.name)
+        lyricsSaveMode = to
+        updateBatchSaveLrc(to.writesLrc)
+        updateBatchEmbedLyrics(to.embeds)
+    }
+
+    /** Counts one showing of the update popup for release [tag]; a different tag starts the count over. */
+    fun recordUpdatePopupShown(tag: String) {
+        val count = if (tag == updatePopupTag) updatePopupCount + 1 else 1
+        runBlocking(Dispatchers.IO) {
+            dataStore.edit {
+                it[updatePopupTagKey] = tag
+                it[updatePopupCountKey] = count
+            }
+        }
+        updatePopupTag = tag
+        updatePopupCount = count
+    }
 }
 
 private val passedInitKey = booleanPreferencesKey("passed_init")
@@ -366,3 +402,6 @@ private val batchSkipNoLyricsKey = booleanPreferencesKey("batch_skip_no_lyrics")
 private val batchAutoTryProvidersKey = booleanPreferencesKey("batch_auto_try_providers")
 private val batchFastModeKey = booleanPreferencesKey("batch_fast_mode")
 private val singleFastModeKey = booleanPreferencesKey("single_fast_mode")
+private val lyricsSaveModeKey = stringPreferencesKey("lyrics_save_mode")
+private val updatePopupTagKey = stringPreferencesKey("update_popup_tag")
+private val updatePopupCountKey = intPreferencesKey("update_popup_count")

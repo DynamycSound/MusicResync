@@ -90,7 +90,8 @@ fun SharedTransitionScope.LyricsFetchScreen(
 
     LaunchedEffect(Unit) {
         if (viewModel.source != null) {
-            viewModel.loadSongInfo(context)
+            viewModel.startAutoSearchOnce(context)
+            // Every time: the timing player can change the cover while this screen waits underneath.
             viewModel.checkLocalCover(context)
         }
     }
@@ -257,13 +258,11 @@ fun SharedTransitionScope.LyricsFetchScreen(
                             )
                         },
                         // Only local songs can be played back, so "Adjust timing" is offered for those. We do
-                        // not save here — the lyrics are passed to the player and written when the user presses
-                        // Apply (or simply backs out of the preview, which now behaves like Apply for unsaved
-                        // preview lyrics so they are not discarded).
+                        // not save here: the lyrics are passed to the player and written only when the user
+                        // presses Apply. Backing out of the preview returns here with the lyrics still unsaved.
                         onAdjustTiming = viewModel.source?.let { src ->
                             { lyrics: String ->
                                 val path = src.filePath.replace(".nowplaying", "")
-                                viewModel.markLyricsWillBeSavedByPlayer()
                                 navController.navigate(
                                     PlayerScreen(
                                         filePath = path,

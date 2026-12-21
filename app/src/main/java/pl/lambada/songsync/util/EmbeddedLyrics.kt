@@ -51,6 +51,9 @@ object EmbeddedLyrics {
         cache.remove(filePath)
     }
 
+    /** Whether tag [key] carries lyrics, in any of the spellings formats use. */
+    fun isLyricsKey(key: String): Boolean = normalizeKey(key) in LYRIC_KEYS
+
     /** "unsynced lyrics" / "Lyrics" / "LYRICS:eng" all collapse onto the canonical keys. */
     private fun normalizeKey(key: String): String {
         val upper = key.uppercase().replace(" ", "")

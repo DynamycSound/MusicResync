@@ -212,6 +212,29 @@ fun embedLyricsInFile(
 }
 
 /**
+ * Removes any lyrics stored inside the audio file's tags (what [embedLyricsInFile] writes). Returns true when the
+ * file had none to begin with or they were removed, false when the tag write failed. Blocking — call on IO.
+ */
+fun removeEmbeddedLyrics(context: Context, filePath: String): Boolean {
+    return try {
+        val fd = getFileDescriptorFromPath(context, filePath, mode = "w")
+            ?: throw IllegalStateException("File descriptor is null")
+        val metadata = TagLib.getMetadata(fd.dup().detachFd(), false) ?: error("Metadata is null")
+        val map = metadata.propertyMap
+        val lyricKeys = map.keys.filter { EmbeddedLyrics.isLyricsKey(it) }
+        if (lyricKeys.isEmpty()) return true
+        // TagLib's property-map save replaces the file's tags with the map, so keys left out are deleted.
+        lyricKeys.forEach { map.remove(it) }
+        val ok = TagLib.savePropertyMap(fd.dup().detachFd(), propertyMap = map)
+        EmbeddedLyrics.invalidate(filePath)
+        ok
+    } catch (e: Exception) {
+        Log.e("MusicResync", "Error removing embedded lyrics: ${e.message}")
+        false
+    }
+}
+
+/**
  * Downloads [imageUrl] and writes it into the audio file as the front-cover picture (replacing any existing
  * art) via TagLib. Used by the thumbnail picker. Network + tag write — call off the main thread. Best-effort:
  * returns false on any failure instead of throwing.

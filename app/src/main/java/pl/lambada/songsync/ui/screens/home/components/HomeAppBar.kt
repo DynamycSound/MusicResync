@@ -1,7 +1,13 @@
 package pl.lambada.songsync.ui.screens.home.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
@@ -47,6 +53,8 @@ fun HomeAppBar(
     onInvertSongSelectionRequest: () -> Unit,
     cachedSize: Int,
     onHideSelectedRequest: (() -> Unit)? = null,
+    /** Set while a newer version is out: shows the "Update" button, which opens the update dialog. */
+    onUpdateRequest: (() -> Unit)? = null,
 ) {
     MediumTopAppBar(
         navigationIcon = {
@@ -97,6 +105,13 @@ fun HomeAppBar(
                     onBatchDownload = onBatchDownloadRequest,
                 )
             } else {
+                AnimatedVisibility(
+                    visible = onUpdateRequest != null,
+                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.8f),
+                ) {
+                    UpdatePill(onClick = { onUpdateRequest?.invoke() })
+                }
                 HomeTopAppBarDropDown(
                     onNavigateToSettingsSectionRequest = onNavigateToSettingsSectionRequest,
                 )
@@ -109,6 +124,27 @@ fun HomeAppBar(
         ),
         scrollBehavior = scrollBehavior,
     )
+}
+
+/** The "Update" pill shown in the top bar while a newer version is out. */
+@Composable
+private fun UpdatePill(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.padding(end = 4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+        ) {
+            Icon(Icons.Filled.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.update_button), style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }
 
 /**

@@ -40,7 +40,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalUriHandler
+import pl.lambada.songsync.data.remote.UpdateChecker
+import pl.lambada.songsync.data.remote.shouldAutoShowUpdatePopup
+import pl.lambada.songsync.ui.screens.settings.components.UpdateAvailableDialog
+import pl.lambada.songsync.util.ext.getVersion
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -103,6 +110,36 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
+    // New-version notice: checked once per launch. The popup opens by itself on the first two launches that see a
+    // given release, then only the top-bar "Update" button is left. Both lead to the GitHub release page.
+    val settings = viewModel.userSettingsController
+    val update = UpdateChecker.available
+    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { UpdateChecker.checkOnce(context) }
+    LaunchedEffect(update?.tagName) {
+        val tag = update?.tagName ?: return@LaunchedEffect
+        if (!UpdateChecker.popupShownThisLaunch &&
+            shouldAutoShowUpdatePopup(tag, settings.updatePopupTag, settings.updatePopupCount)
+        ) {
+            UpdateChecker.popupShownThisLaunch = true
+            settings.recordUpdatePopupShown(tag)
+            showUpdateDialog = true
+        }
+    }
+    if (showUpdateDialog && update != null) {
+        val uriHandler = LocalUriHandler.current
+        UpdateAvailableDialog(
+            onDismiss = { showUpdateDialog = false },
+            currentVersion = context.getVersion(),
+            latestVersion = update.tagName,
+            changelog = update.changelog.orEmpty(),
+            onDownloadRequest = {
+                showUpdateDialog = false
+                uriHandler.openUri(update.htmlURL)
+            },
+        )
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -131,6 +168,7 @@ fun HomeScreen(
                     onSelectAllSongsRequest = viewModel::selectAllDisplayingSongs,
                     onInvertSongSelectionRequest = viewModel::invertSongSelection,
                     cachedSize = cachedSize,
+                    onUpdateRequest = if (update != null) ({ showUpdateDialog = true }) else null,
                     onHideSelectedRequest = {
                         val hidden = viewModel.hideSelectedSongs()
                         if (hidden.isNotEmpty()) snackbarScope.launch {

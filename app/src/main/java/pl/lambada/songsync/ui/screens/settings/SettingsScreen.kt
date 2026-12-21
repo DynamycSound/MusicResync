@@ -27,6 +27,7 @@ import pl.lambada.songsync.ui.screens.settings.components.ContributorsSection
 import pl.lambada.songsync.ui.screens.settings.components.CreditsSection
 import pl.lambada.songsync.ui.screens.settings.components.ExternalLinkSection
 import pl.lambada.songsync.ui.screens.settings.components.FastModeSwitch
+import pl.lambada.songsync.ui.screens.settings.components.LyricsSaveModeSetting
 import pl.lambada.songsync.ui.screens.settings.components.MarqueeSwitch
 import pl.lambada.songsync.ui.screens.settings.components.MultiPersonSwitch
 import pl.lambada.songsync.ui.screens.settings.components.ProviderOrderSection
@@ -83,6 +84,14 @@ fun SettingsScreen(
                 ShowPathSwitch(
                     selected = userSettingsController.showPath,
                     onToggle = { userSettingsController.updateShowPath(it) }
+                )
+            }
+
+            item { SettingsHeadLabel(label = stringResource(R.string.saving_lyrics)) }
+            item {
+                LyricsSaveModeSetting(
+                    selected = userSettingsController.lyricsSaveMode,
+                    onSelect = { userSettingsController.updateLyricsSaveMode(it) }
                 )
             }
 

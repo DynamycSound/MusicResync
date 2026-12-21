@@ -387,4 +387,23 @@
     <string name="live_lyrics_pause">Pause</string>
     <string name="live_lyrics_previous">Previous</string>
     <string name="live_lyrics_next">Next</string>
+    <string name="saving_lyrics">Saving lyrics</string>
+    <string name="save_lyrics_as">Save lyrics as</string>
+    <string name="save_lyrics_as_lrc">.lrc file</string>
+    <string name="save_lyrics_as_embed">In the song</string>
+    <string name="save_lyrics_as_both">Both</string>
+    <string name="save_lyrics_as_lrc_summary">A separate .lrc file next to each song</string>
+    <string name="save_lyrics_as_embed_summary">Inside the song file itself, no extra .lrc files</string>
+    <string name="save_lyrics_as_both_summary">Inside the song file and as a .lrc file next to it</string>
+    <string name="update_new_version">New version out</string>
+    <string name="update_button">Update</string>
+    <string name="update_get_on_github">Get it on GitHub</string>
+    <string name="update_later">Later</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_install_note">Install it over this app. Your settings and lyrics stay.</string>
+    <string name="lyrics_removed">Lyrics removed</string>
+    <string name="use_this_cover">Use this cover</string>
+    <string name="player_unsaved_title">Save your changes?</string>
+    <string name="player_unsaved_prompt">You changed the timing or the lyrics but didn\'t apply them.</string>
+    <string name="player_discard">Discard</string>
 </resources>

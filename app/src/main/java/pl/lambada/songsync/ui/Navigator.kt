@@ -167,9 +167,11 @@ fun Navigator(
                         if (provider != null) lookup.on(provider, local, candidates)
                         else lookup.best(local, candidates, listOf(userSettingsController.selectedProvider) + userSettingsController.enabledProviderOrder)
                     },
-                    // Preview mode (arrived from "Adjust timing & preview") should return to Home after Apply/Back,
-                    // not to the intermediate search result screen that launched it.
-                    onBack = {
+                    saveMode = userSettingsController.lyricsSaveMode,
+                    // Back never saves: from "Adjust timing & preview" it returns to the search result, where the
+                    // lyrics can still be saved or discarded (issue #23). Apply in preview mode goes on to Home.
+                    onBack = { navController.popBackStack() },
+                    onSaved = {
                         if (args.lyrics != null) navController.popBackStack(navController.graph.startDestinationId, false)
                         else navController.popBackStack()
                     },
