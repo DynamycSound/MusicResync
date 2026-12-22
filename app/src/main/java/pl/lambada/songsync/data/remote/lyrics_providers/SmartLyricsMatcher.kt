@@ -182,7 +182,14 @@ class SmartLyricsMatcher(
         // Every service failed: that's a dead connection or a rate limit, not a song without lyrics.
         if (hits.isEmpty() && walks.none { it.answered }) walks.firstNotNullOfOrNull { it.lastError }?.let { throw it }
 
-        val ranked = hits.values.sortedByDescending { it.confidence.score }
+        val singerKnown = walks.any { it.singerConfirmed }
+        val ranked = hits.values.map { hit ->
+            if (!singerKnown || hit.tier == MatchTier.REJECT || !walks.first().isStranger(hit.result)) hit
+            else {
+                log("  [match] not ${hit.result.title} - ${hit.result.artist}: the song exists by the artist we look for")
+                hit.copy(confidence = hit.confidence.copy(tier = MatchTier.REJECT))
+            }
+        }.sortedByDescending { it.confidence.score }
         if (ranked.isEmpty()) log("  [no match] nothing found across ${config.providerOrder.joinToString { it.displayName }}")
         ranked
     }
@@ -225,6 +232,19 @@ class SmartLyricsMatcher(
                 hits[key] = ScoredHit(provider, cand.strategy, result, checked, lyrics)
             return true
         }
+
+        /**
+         * Whether this service lists the song by the artist we look for, with or without lyrics. Another singer's
+         * song of the same name is then certainly a different one, even if the length happens to match.
+         */
+        @Volatile var singerConfirmed = false
+
+        fun noteSinger(result: ProviderResult, conf: ConfidenceBreakdown) {
+            if (confirmsSinger(views, result, conf)) singerConfirmed = true
+        }
+
+        fun isStranger(result: ProviderResult): Boolean =
+            artistDisagreesWithAllGuesses(views.mapNotNull { it.artist }, result.artist)
 
         val foundAutoAccept get() = hits.values.any { it.tier == MatchTier.AUTO_ACCEPT }
 
@@ -305,7 +325,7 @@ class SmartLyricsMatcher(
                 plain?.let { Triple(result, walk.judge(result, cand), it) }
             }
             .filter { it.second.tier != MatchTier.REJECT }
-            .maxByOrNull { it.second.score }
+            .maxWithOrNull(compareBy({ !walk.isStranger(it.first) }, { it.second.score }))
             ?.let { it.first to it.third }
 
     private suspend fun plainFromYouTubeMusic(walk: ProviderWalk, cand: QueryCandidate): Pair<ProviderResult, String>? {
@@ -425,6 +445,7 @@ class SmartLyricsMatcher(
         walk: ProviderWalk, cand: QueryCandidate, tracks: List<Pair<ProviderResult, T>>
     ): List<Triple<ProviderResult, ConfidenceBreakdown, T>> = tracks
         .map { (result, track) -> Triple(result, walk.judge(result, cand), track) }
+        .onEach { (result, conf, _) -> walk.noteSinger(result, conf) }
         .filter { (_, conf, _) -> conf.tier != MatchTier.REJECT && conf.title >= MIN_TITLE_EVIDENCE }
         .sortedByDescending { (_, conf, _) -> conf.score }
         .take(MAX_LYRICS_FETCHES)
@@ -453,11 +474,12 @@ class SmartLyricsMatcher(
         // right track (matched by duration) is well down the relevance list -- scoring before the cap lets it
         // survive instead of being truncated away by LRCLib's ordering.
         val ranked = results
-            .filter { !it.syncedLyrics.isNullOrBlank() }
             .map { r ->
-                val result = ProviderResult(r.trackName, r.artistName, r.duration, r.albumName, true)
+                val result = ProviderResult(r.trackName, r.artistName, r.duration, r.albumName, !r.syncedLyrics.isNullOrBlank())
                 Triple(result, walk.judge(result, cand), r.syncedLyrics)
             }
+            .onEach { (result, conf, _) -> walk.noteSinger(result, conf) }
+            .filter { it.first.hasSyncedLyrics }
             .sortedWith(compareBy<Triple<ProviderResult, ConfidenceBreakdown, String?>> { it.second.tier }.thenByDescending { it.second.score })
         var kept = 0
         for ((result, conf, lyrics) in ranked) {
@@ -676,7 +698,10 @@ fun selectBestRescue(localViews: List<LocalTrack>, candidates: List<RescueCandid
         Scored(c, synced, conf, ranking)
     }
 
-    val best = scored.sortedWith(
+    // Once the song turns up by the artist we look for, another singer's song of the same name is a different one.
+    val singerKnown = scored.any { confirmsSinger(localViews, it.c.result, it.conf) }
+    val artistGuesses = localViews.mapNotNull { it.artist }
+    val best = scored.filterNot { singerKnown && artistDisagreesWithAllGuesses(artistGuesses, it.c.result.artist) }.sortedWith(
         compareByDescending<Scored> { it.synced }.thenByDescending { it.ranking }
     ).firstOrNull() ?: return null
 

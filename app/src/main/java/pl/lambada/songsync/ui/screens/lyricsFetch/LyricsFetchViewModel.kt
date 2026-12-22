@@ -38,13 +38,13 @@ import pl.lambada.songsync.util.CoverIdentity
 import pl.lambada.songsync.util.embedCoverInFile
 import pl.lambada.songsync.util.embedLyricsInFile
 import pl.lambada.songsync.util.ext.getVersion
+import pl.lambada.songsync.util.ext.isOnline
 import pl.lambada.songsync.util.generateLrcContent
 import pl.lambada.songsync.util.getFileDescriptorFromPath
 import pl.lambada.songsync.util.isLegacyFileAccessRequired
 import pl.lambada.songsync.util.newLyricsFilePath
 import pl.lambada.songsync.util.saveToExternalPath
 import pl.lambada.songsync.util.showToast
-import java.io.IOException
 
 /**
  * ViewModel class for the main functionality of the app.
@@ -113,6 +113,11 @@ class LyricsFetchViewModel(
             lyricsFetchState = LyricsFetchState.NotSubmitted
             hasPersistedLyricsChange = false
             providerProbes.clear()
+
+            if (!context.isOnline()) {
+                queryState = QueryStatus.NoConnection
+                return@launch
+            }
 
             try {
                 // Clean the (often messy) tags/filename into proper query candidates, score every provider hit
@@ -186,7 +191,8 @@ class LyricsFetchViewModel(
                         attempted.filter { it != chosen.provider && it !in providersWithSynced },
                     )
                     queryState = QueryStatus.Success(
-                        SongInfo(songName = chosen.result.title, artistName = chosen.result.artist)
+                        SongInfo(songName = chosen.result.title, artistName = chosen.result.artist),
+                        unsure = chosen.tier != MatchTier.AUTO_ACCEPT,
                     )
                     lyricsFetchState = LyricsFetchState.Success(lyrics)
                     return@launch
@@ -206,8 +212,18 @@ class LyricsFetchViewModel(
                     activeProvider = Providers.LRCLIB
                     providerProbes[Providers.LRCLIB] = ProviderProbe.HAS_SYNCED
                     rememberProviders(Providers.LRCLIB, attempted.filter { it != Providers.LRCLIB && it !in providersWithSynced })
-                    queryState = QueryStatus.Success(SongInfo(songName = lr.title, artistName = lr.artist, albumCoverLink = lr.coverUrl))
+                    queryState = QueryStatus.Success(
+                        SongInfo(songName = lr.title, artistName = lr.artist, albumCoverLink = lr.coverUrl),
+                        unsure = true,
+                    )
                     lyricsFetchState = LyricsFetchState.Success(lr.lyrics)
+                    return@launch
+                }
+
+                // The connection dropped on the way: say that, and don't remember it as "nobody has this song".
+                if (!context.isOnline()) {
+                    searchStatus = null
+                    queryState = QueryStatus.NoConnection
                     return@launch
                 }
 
@@ -225,12 +241,9 @@ class LyricsFetchViewModel(
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: IOException) {
-                searchStatus = null
-                queryState = QueryStatus.NoConnection
             } catch (e: Exception) {
                 searchStatus = null
-                queryState = QueryStatus.Failed(e)
+                queryState = if (context.isOnline()) QueryStatus.Failed(e) else QueryStatus.NoConnection
             }
         }
     }
@@ -256,7 +269,8 @@ class LyricsFetchViewModel(
                     userSettingsController.updateSelectedProviders(provider)
                     rememberProviders(provider, providerProbes.filterValues { it == ProviderProbe.NONE }.keys.toList())
                     queryState = QueryStatus.Success(
-                        SongInfo(songName = chosen.result.title, artistName = chosen.result.artist)
+                        SongInfo(songName = chosen.result.title, artistName = chosen.result.artist),
+                        unsure = chosen.tier != MatchTier.AUTO_ACCEPT,
                     )
                     lyricsFetchState = LyricsFetchState.Success(lyrics)
                 } else {
@@ -431,7 +445,8 @@ sealed interface LyricsFetchState {
 sealed interface QueryStatus {
     data object NotSubmitted : QueryStatus
     data object Pending : QueryStatus
-    data class Success(val song: SongInfo) : QueryStatus
+    /** [unsure]: the match didn't clear the bar for saving on its own, so the user is asked to check it. */
+    data class Success(val song: SongInfo, val unsure: Boolean = false) : QueryStatus
 
     /** A match was found but no provider had synced lyrics. Offer plain lyrics (if any) instead of failing. */
     data class SyncedNotFound(val song: SongInfo, val plainLyrics: String?) : QueryStatus

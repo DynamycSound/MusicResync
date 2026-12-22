@@ -62,7 +62,6 @@
     <string name="progress">Tiến độ: %1$d/%2$d (%3$d%%)</string>
     <string name="success_failed">Thành công: %1$d, Không có lời: %2$d, Thất bại: %3$d</string>
     <string name="download_complete">Tải xuống thành công</string>
-    <string name="no_internet_server">Không có kết nối mạng hoặc máy chủ đã bị sập</string>
     <string name="what_is_songsync">MusicResync là một ứng dụng giúp bạn tải xuống lời bài hát (tệp .lrc) cho thư viện nhạc của bạn.</string>
     <string name="extra_what_is_songsync">Bạn cũng có thể tìm kiếm một bài hát cụ thể để lấy lời bài hát (và lưu nó lại).</string>
     <string name="permission_denied">Quyền truy cập bị từ chối</string>

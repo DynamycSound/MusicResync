@@ -75,7 +75,6 @@
     <string name="try_again">حاوِل مجدداً</string>
     <string name="downloading_lyrics">تُنزَّل الكلمات</string>
     <string name="please_do_not_close_the_app_this_may_take_a_while">لا تغلق البرنامج، فقد تحتاج العملية وقتاً.</string>
-    <string name="no_internet_server">ليس هناك اتصال بالانترنت أو أن الخادم مُعطَّل</string>
     <string name="what_is_songsync">سونغ‌سينك (MusicResync) تطبيق يمكّنكَ من تنزيل كلمات الأغاني المُزَمَّنة (ملفات lrc.) لمكتبة الموسيقى المحلية الخاصة بكَ.</string>
     <string name="we_are_open_source">سونغ‌سينك (MusicResync) مشروع مفتوح المصدر. تجد شفرة المصدر على غِت‌هَب.</string>
     <string name="lyrics_copied_to_clipboard">نُسِخَت الكلمات إلى الحافظة</string>

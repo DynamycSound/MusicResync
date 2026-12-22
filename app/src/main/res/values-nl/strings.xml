@@ -20,7 +20,6 @@
     <string name="please_try_again_later">Probeer het alsjeblieft later opnieuw</string>
     <string name="save_lrc_file">Sla .lrc bestand op</string>
     <string name="no_results">Geen resultaten</string>
-    <string name="no_internet_server">Geen internetverbinding of de server is niet online</string>
     <string name="unknown">Onbekend</string>
     <string name="what_is_songsync">Songsync is een app die je helpt gesynchroniseerde songteksten (.lrc bestanden) voor je lokale muziekcollectie te downloaden.</string>
     <string name="extra_what_is_songsync">Je kan ook naar specifieke nummers zoeken om hun songteksten te krijgen (en ze op te slaan in je downloads).</string>

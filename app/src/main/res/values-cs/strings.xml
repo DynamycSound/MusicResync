@@ -101,7 +101,6 @@
     <string name="embedded_lyrics_in_file">Text byl vložen přímo do souboru písně</string>
     <string name="init_screen_description">Ke začínání, prosím udělte následující oprávění:</string>
     <string name="notification_access">Přístup ke notifikací (Volitelné)</string>
-    <string name="no_internet_server">Zádný přístup ke internetu nebo server nereaguje na požadavky</string>
     <string name="extra_what_is_songsync">Můžete také hledat pro dané písně a získat její text (a uložit ho do stažených).</string>
     <string name="requires_higher_storage_permissions">Táto aplikace potřebuje přístup k uložišti pro skenování vaší hudební knihovnu a ukládání textů.</string>
     <string name="thanks_to">Díky kvůli</string>

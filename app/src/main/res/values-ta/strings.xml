@@ -28,7 +28,6 @@
     <string name="please_try_again_later">தயவுசெய்து பின்னர் மீண்டும் முயற்சிக்கவும்</string>
     <string name="save_lrc_file">.Lrc கோப்பைச் சேமிக்கவும்</string>
     <string name="no_results">முடிவுகள் இல்லை</string>
-    <string name="no_internet_server">இணைய இணைப்பு அல்லது சேவையகம் இல்லை</string>
     <string name="unknown">தெரியவில்லை</string>
     <string name="what_is_songsync">உங்கள் உள்ளக இசை நூலகத்திற்கான ஒத்திசைக்கப்பட்ட பாடல் (.lrc கோப்புகள்) பதிவிறக்கம் செய்ய உங்களை அனுமதிக்கும் ஒரு பயன்பாடு Sostingync ஆகும்.</string>
     <string name="extra_what_is_songsync">குறிப்பிட்ட பாடல்களின் பாடல்களைப் பெற நீங்கள் தேடலாம் (மேலும் அவற்றை பதிவிறக்கங்களில் சேமிக்கவும்).</string>

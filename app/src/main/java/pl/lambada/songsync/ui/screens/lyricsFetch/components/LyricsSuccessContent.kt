@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pl.lambada.songsync.R
 
@@ -86,7 +89,8 @@ fun LyricsSuccessContent(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            // Same height for both when one label needs a second line.
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -95,14 +99,14 @@ fun LyricsSuccessContent(
                 idleText = stringResource(R.string.save_lrc_file),
                 savedText = stringResource(R.string.saved_as_lrc),
                 onClick = { savedLrc = onSaveLyrics() },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             SaveButton(
                 saved = embedded,
                 idleText = stringResource(R.string.embed_lyrics_in_file),
                 savedText = stringResource(R.string.embedded_lyrics),
                 onClick = { embedded = onEmbedLyrics() },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
 
@@ -205,7 +209,7 @@ private fun SaveButton(
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(if (isSaved) savedText else idleText, maxLines = 1)
+                Text(if (isSaved) savedText else idleText, textAlign = TextAlign.Center)
             }
         }
     }

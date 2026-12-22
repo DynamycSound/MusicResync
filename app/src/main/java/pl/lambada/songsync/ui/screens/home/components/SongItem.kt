@@ -13,13 +13,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,15 +83,10 @@ fun SongItem(
     else MaterialTheme.colorScheme.surface
     val titleColor = MaterialTheme.colorScheme.contentColorFor(bgColor)
     val detailColor = if (selected) titleColor.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
-    // Tall enough for both text lines at the phone's text size, so the artist isn't cut off with large text.
-    val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
-    val coverHeight = maxOf(56.dp, lineHeight * 2)
-    val pathHeight = if (showPath) lineHeight + 4.dp else 0.dp
     val animatedBg by animateColorAsState(bgColor, label = "rowBackground")
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(24.dp + coverHeight + pathHeight)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(animatedBg)
@@ -113,13 +104,9 @@ fun SongItem(
         with(sharedTransitionScope) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(
-                    modifier = Modifier.height(coverHeight),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f)
-                    ) {
+                    Box(modifier = Modifier.size(56.dp)) {
                         Image(
                             painter = painter,
                             contentDescription = stringResource(id = R.string.album_cover),
@@ -138,10 +125,8 @@ fun SongItem(
                         SelectedTick(visible = selected, modifier = Modifier.matchParentSize())
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceAround
-                    ) {
+                    // As tall as its two lines need, so the artist isn't cut off with large text.
+                    Column(modifier = Modifier.weight(1f)) {
                         AnimatedText(
                             animate = !disableMarquee,
                             text = songName,

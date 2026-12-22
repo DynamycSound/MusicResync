@@ -20,7 +20,6 @@
     <string name="please_try_again_later">Пожалуйста, попробуйте позже</string>
     <string name="save_lrc_file">Сохранить файл .lrc</string>
     <string name="no_results">Нет результатов</string>
-    <string name="no_internet_server">Нет подключения к Интернету или сервер недоступен</string>
     <string name="unknown">Неизвестно</string>
     <string name="what_is_songsync">MusicResync - это приложение, которое позволяет загружать синхронизированные тексты песен (.lrc файлы) для вашей локальной музыкальной библиотеки.</string>
     <string name="extra_what_is_songsync">Вы также можете искать конкретные песни, чтобы получить их тексты (и сохранить их в загрузки).</string>

@@ -18,7 +18,6 @@
     <string name="please_try_again_later">Per favore prova di nuovo più tardi</string>
     <string name="save_lrc_file">Salva file .Irc</string>
     <string name="no_results">Nessun risultato</string>
-    <string name="no_internet_server">Nessuna connessione internet o il server é malfunzionante</string>
     <string name="unknown">Sconosciuto</string>
     <string name="what_is_songsync">MusicResync è un\'app che ti consente di scaricare testi sincronizzati (file .lrc) per la tua libreria musicale locale.</string>
     <string name="extra_what_is_songsync">Puoi anche cercare canzoni specifiche per ottenerne i testi (e salvarli nei download).</string>

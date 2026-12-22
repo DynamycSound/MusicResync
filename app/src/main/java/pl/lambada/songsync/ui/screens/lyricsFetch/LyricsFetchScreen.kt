@@ -80,8 +80,12 @@ fun SharedTransitionScope.LyricsFetchScreen(
     var showDiscardDialog by remember { mutableStateOf(false) }
 
     fun navigateBack() {
-        val hasUnsavedFetchedLyrics = viewModel.source != null && !viewModel.hasPersistedLyricsChange &&
-            (viewModel.queryState is QueryStatus.Success || viewModel.queryState is QueryStatus.SyncedNotFound)
+        val foundLyrics = when (val state = viewModel.queryState) {
+            is QueryStatus.Success -> true
+            is QueryStatus.SyncedNotFound -> state.plainLyrics != null
+            else -> false
+        }
+        val hasUnsavedFetchedLyrics = viewModel.source != null && !viewModel.hasPersistedLyricsChange && foundLyrics
         if (hasUnsavedFetchedLyrics) showDiscardDialog = true
         else navController.popBackStack(navController.graph.startDestinationId, false)
     }
@@ -221,6 +225,7 @@ fun SharedTransitionScope.LyricsFetchScreen(
 
                     is QueryStatus.Success -> SuccessContent(
                         result = queryState.song,
+                        unsure = queryState.unsure,
                         onTryAgain = {
                             viewModel.lrcOffset = 0
                             viewModel.loadSongInfo(context, true)

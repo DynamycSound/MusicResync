@@ -25,7 +25,6 @@
     <string name="please_try_again_later">Veuillez réessayer plus tard</string>
     <string name="save_lrc_file">Enregistrer le fichier .lrc</string>
     <string name="no_results">Aucun résultat</string>
-    <string name="no_internet_server">Aucune connexion Internet ou le serveur est en panne</string>
     <string name="unknown">Inconnu</string>
     <string name="extra_what_is_songsync">Vous pouvez également rechercher des chansons spécifiques pour obtenir leurs paroles (et les enregistrer en les téléchargeants).</string>
     <string name="app_version">Version de l\'application : %1$s</string>

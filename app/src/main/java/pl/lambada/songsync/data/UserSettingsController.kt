@@ -161,7 +161,7 @@ class UserSettingsController(private val dataStore: DataStore<Preferences>) {
     var batchSaveLrc by mutableStateOf(prefs[batchSaveLrcKey] ?: true)
         private set
 
-    var batchEmbedLyrics by mutableStateOf(prefs[batchEmbedLyricsKey] ?: false)
+    var batchEmbedLyrics by mutableStateOf(prefs[batchEmbedLyricsKey] ?: true)
         private set
 
     var batchAddUnsyncedFallback by mutableStateOf(prefs[batchAddUnsyncedFallbackKey] ?: false)

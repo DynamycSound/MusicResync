@@ -54,7 +54,6 @@
     <string name="this_track_has_no_lyrics">这首歌没有歌词</string>
     <string name="success_failed">成功: %1$d, 没有歌词: %2$d, 失败: %3$d</string>
     <string name="please_do_not_close_the_app_this_may_take_a_while">请不要关闭本应用，该操作可能会持续一段时间</string>
-    <string name="no_internet_server">没有互联网连接，或服务器已离线</string>
     <string name="extra_what_is_songsync">你也可以通过搜寻特定曲目来获取他们的歌词 (并将它们存至下载文件夹中)。</string>
     <string name="developer">开发者</string>
     <string name="permission_denied">权限被拒绝</string>

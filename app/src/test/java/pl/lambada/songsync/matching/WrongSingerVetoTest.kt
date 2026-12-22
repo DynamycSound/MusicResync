@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.lambada.songsync.data.remote.lyrics_providers.RescueCandidate
 import pl.lambada.songsync.data.remote.lyrics_providers.artistGuessesFor
+import pl.lambada.songsync.data.remote.lyrics_providers.confirmsSinger
 import pl.lambada.songsync.data.remote.lyrics_providers.scoreHitAgainstViews
 import pl.lambada.songsync.data.remote.lyrics_providers.selectBestRescue
 import pl.lambada.songsync.data.remote.lyrics_providers.wrongSingerVetoed
@@ -126,5 +127,30 @@ class WrongSingerVetoTest {
         // Provider lists the collab differently than the filename: max similarity across guesses must clear it.
         val guesses = listOf("Prti Bee Gee ft. Ajs Nigrutin", "Prti Bee Gee", "Ajs Nigrutin")
         assertFalse(wrongSingerVetoed(guesses, "Ajs Nigrutin, Prti Bee Gee", conf(durationMatched = false)))
+    }
+
+    @Test
+    fun `once the right singer's song turns up, a stranger of the same length is out`() {
+        val views = listOf(
+            LocalTrack("Numero - BMW", null, 195.0), LocalTrack("BMW", "Numero", 195.0), LocalTrack("Numero", "BMW", 195.0),
+        )
+        val stranger = RescueCandidate(ProviderResult("BMW", "Kidnomi", 195.0, null, true), someLrc, null, null)
+        val right = RescueCandidate(ProviderResult("BMW", "Numero", 190.0, null, false), null, "la la la", null)
+        assertEquals("Kidnomi", selectBestRescue(views, listOf(stranger))?.artist)
+        val hit = selectBestRescue(views, listOf(stranger, right))
+        assertEquals("Numero", hit?.artist)
+        assertFalse(hit!!.synced)
+    }
+
+    @Test
+    fun `only the same song by the same artist confirms the singer`() {
+        val views = listOf(LocalTrack("Numero - BMW", null, 142.7), LocalTrack("BMW", "Numero", 142.7))
+        val ok = conf(durationMatched = false)
+        assertTrue(confirmsSinger(views, ProviderResult("BMW", "Numero", 128.0), ok))
+        assertFalse(confirmsSinger(views, ProviderResult("BMW", "Kidnomi", 142.7), ok))
+        assertFalse(confirmsSinger(views, ProviderResult("Srecno", "Numero", 142.7), ok))
+        assertFalse(confirmsSinger(views, ProviderResult("BMW", null, 142.7), ok))
+        assertFalse(confirmsSinger(views, ProviderResult("BMW", "Numero", 128.0), ok.copy(tier = MatchTier.REJECT)))
+        assertFalse(confirmsSinger(listOf(LocalTrack("BMW", null, 142.7)), ProviderResult("BMW", "Numero", 142.7), ok))
     }
 }

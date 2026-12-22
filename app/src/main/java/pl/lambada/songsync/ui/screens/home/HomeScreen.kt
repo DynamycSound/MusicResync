@@ -264,10 +264,13 @@ fun HomeScreenLoaded(
         }
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            // The top space is padding of the list itself: with contentPadding the pinned tabs slide under the app bar.
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = scaffoldPadding.calculateTopPadding()),
             verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = scaffoldPadding
+            contentPadding = PaddingValues(bottom = scaffoldPadding.calculateBottomPadding())
         ) {
             // Optional "Now playing" card (issue #19); renders nothing unless enabled and something is playing.
             item(key = "now_playing") {

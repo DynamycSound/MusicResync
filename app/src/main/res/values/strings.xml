@@ -58,7 +58,6 @@
     <string name="please_try_again_later">Please try again later</string>
     <string name="save_lrc_file">Save .lrc file</string>
     <string name="no_results">No results</string>
-    <string name="no_internet_server">No internet connection or server is down</string>
     <string name="unknown">Unknown</string>
     <string name="generated_using" translatable="false">Generated using MusicResync</string>
     <string name="what_is_songsync">MusicResync is an app that lets you to download synced lyrics (.lrc files) for your local music library.</string>
@@ -171,7 +170,7 @@
     <string name="internal_error">Internal error: %s</string>
     <string name="disable_marquee">Disable Marquee Text</string>
     <string name="disable_marquee_summary">Disable moving text animation in app</string>
-    <string name="embed_lyrics_in_file">Embed lyrics to file</string>
+    <string name="embed_lyrics_in_file">Save in the song</string>
     <string name="embedded_lyrics_in_file">Lyrics has been embedded to the song file</string>
     <string name="embed_non_local_song_error">You tried to embed the lyrics to a non-local file. Aborting operation.</string>
     <string name="multi_person_word_by_word">Multi-person word by word lyrics</string>
@@ -392,5 +391,8 @@
     <string name="back_5_seconds">Back 5 seconds</string>
     <string name="lyrics_need_sync">Lyrics without timing</string>
     <string name="save_failed">Couldn\'t save the lyrics: %1$s</string>
+    <string name="match_unsure">This may be a different song. Check the artist and the lyrics before you save.</string>
+    <string name="no_internet_title">No internet connection</string>
+    <string name="no_internet_message">Connect to Wi-Fi or mobile data, then try again.</string>
     <string name="search_failed">Something went wrong while searching. Try again in a moment.</string>
 </resources>

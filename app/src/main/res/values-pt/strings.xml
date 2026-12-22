@@ -16,7 +16,6 @@
     <string name="please_try_again_later">Por favor, tente novamente mais tarde</string>
     <string name="save_lrc_file">Salvar arquivo .lrc</string>
     <string name="no_results">Sem resultados</string>
-    <string name="no_internet_server">Nenhuma conexão com a Internet ou servidor está indisponível</string>
     <string name="extra_what_is_songsync">Também pode pesquisar músicas específicas para obter as suas letras (e gravá-las nas descargas).</string>
     <string name="app_version">Versão do aplicativo: %1$s</string>
     <string name="about_songsync">Sobre o MusicResync</string>

@@ -56,7 +56,6 @@
     <string name="batch_download_lyrics">Unduh sekumpulan lirik</string>
     <string name="this_track_has_no_lyrics">Lagu ini tidak memiliki lirik</string>
     <string name="please_do_not_close_the_app_this_may_take_a_while">Mohon jangan menutup aplikasi, proses ini mungkin memakan waktu yang cukup lama</string>
-    <string name="no_internet_server">Tidak ada koneksi internet atau server sedang tidak aktif</string>
     <string name="extra_what_is_songsync">Anda juga bisa mencari lagu spesifik untuk bisa memperoleh liriknya (dan menyimpannya ke unduhan).</string>
     <string name="requires_higher_storage_permissions">Aplikasi ini membutuhkan akses penyimpanan untuk memindai pustaka musik Anda dan menyimpan lirik.</string>
     <string name="copy_lyrics_to_clipboard">Salin lirik ke papan klip</string>

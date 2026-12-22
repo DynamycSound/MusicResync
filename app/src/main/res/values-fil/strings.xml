@@ -23,7 +23,6 @@
     <string name="failed">Nabigo</string>
     <string name="please_try_again_later">Pakiusap, subukan muli mamaya</string>
     <string name="save_lrc_file">I-save ang .lrc na file</string>
-    <string name="no_internet_server">Walang koneksyon sa internet o naka-off ang server</string>
     <string name="unknown">unknown</string>
     <string name="app_version">Bersyon ng app: %1$s</string>
     <string name="about_songsync">Tungkol sa MusicResync</string>

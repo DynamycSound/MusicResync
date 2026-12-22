@@ -118,9 +118,11 @@ fun MarqueeText(
             style = style,
         )
     }
-    var offset by remember { mutableIntStateOf(0) }
-    val textLayoutInfoState = remember { mutableStateOf<TextLayoutInfo?>(null) }
-    LaunchedEffect(textLayoutInfoState.value) {
+    // Per text: lists reuse a row for another song, and the old title's animation can still write its position
+    // once after that. Sharing the state left a short new title parked outside the row, so it looked blank.
+    var offset by remember(text) { mutableIntStateOf(0) }
+    val textLayoutInfoState = remember(text) { mutableStateOf<TextLayoutInfo?>(null) }
+    LaunchedEffect(text, textLayoutInfoState.value) {
         val textLayoutInfo = textLayoutInfoState.value ?: return@LaunchedEffect
         if (textLayoutInfo.textWidth <= textLayoutInfo.containerWidth) return@LaunchedEffect
         val duration = 7500 * textLayoutInfo.textWidth / textLayoutInfo.containerWidth
@@ -189,7 +191,7 @@ fun MarqueeText(
             width = if (mainText.width > constraints.maxWidth) constraints.maxWidth else mainText.width,
             height = mainText.height
         ) {
-            mainText.place(offset, 0)
+            mainText.place(if (mainText.width > constraints.maxWidth) offset else 0, 0)
             secondPlaceableWithOffset?.let {
                 it.first.place(it.second, 0)
             }

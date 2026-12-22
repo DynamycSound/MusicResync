@@ -20,7 +20,6 @@
     <string name="please_try_again_later">Bitte versuche es später noch einmal</string>
     <string name="save_lrc_file">.lrc-Datei speichern</string>
     <string name="no_results">Keine Ergebnisse</string>
-    <string name="no_internet_server">Keine Internetverbindung oder Server ist down</string>
     <string name="unknown">Unbekannt</string>
     <string name="what_is_songsync">MusicResync ist eine App, die dich synchronisierte Lyrics-Dateien (.lrc) für deine lokale Musikbibliothek herunterladen lässt.</string>
     <string name="extra_what_is_songsync">Du kannst auch nach spezifischen Songs suchen, um ihren Liedtext zu erhalten (und sie in Downloads zu speichern).</string>

@@ -14,6 +14,9 @@ internal const val REVIEW_CAP = 0.80
 /** Title similarity below which two names are different songs. */
 internal const val MIN_TITLE_EVIDENCE = 0.55
 
+/** Title similarity from which two names are the same song. */
+private const val SAME_TITLE = 0.80
+
 /** Lowers a confidence to "worth a look" when something about the hit can't be confirmed. */
 internal fun ConfidenceBreakdown.cappedAtReview(): ConfidenceBreakdown =
     if (tier == MatchTier.AUTO_ACCEPT) copy(score = REVIEW_CAP, tier = MatchTier.REVIEW) else this
@@ -47,6 +50,14 @@ internal fun judgeHit(views: List<LocalTrack>, result: ProviderResult, conf: Con
         (!conf.durationMatched || !resultVersion.containsAll(localVersion) || "instrumental" in resultVersion)
 
     return if (strangerWithSameLength || unconfirmed || otherVersion) conf.cappedAtReview() else conf
+}
+
+/** Whether [result] is the song we look for by an artist one of the [views] names. */
+internal fun confirmsSinger(views: List<LocalTrack>, result: ProviderResult, conf: ConfidenceBreakdown): Boolean {
+    if (conf.tier == MatchTier.REJECT || result.artist.isNullOrBlank()) return false
+    val guesses = views.mapNotNull { it.artist }.filter { TextMatch.normalizeForCompare(it).isNotEmpty() }
+    if (guesses.isEmpty() || artistDisagreesWithAllGuesses(guesses, result.artist)) return false
+    return (titleEvidence(views, result) ?: 0.0) >= SAME_TITLE
 }
 
 /**

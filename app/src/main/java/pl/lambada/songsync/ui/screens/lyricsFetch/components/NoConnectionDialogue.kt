@@ -15,7 +15,7 @@ fun NoConnectionDialogue(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = { Button(onOkRequest) { Text(stringResource(R.string.ok)) } },
-        title = { Text(text = stringResource(id = R.string.error)) },
-        text = { Text(stringResource(R.string.no_internet_server)) }
+        title = { Text(text = stringResource(id = R.string.no_internet_title)) },
+        text = { Text(stringResource(R.string.no_internet_message)) }
     )
 }

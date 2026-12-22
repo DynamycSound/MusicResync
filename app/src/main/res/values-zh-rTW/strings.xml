@@ -26,7 +26,6 @@
     <string name="success">成功：%1$d</string>
     <string name="failed">失敗：%1$d</string>
     <string name="please_try_again_later">請稍後再試</string>
-    <string name="no_internet_server">沒有網路連線或伺服器已關閉</string>
     <string name="unknown">未知</string>
     <string name="what_is_songsync">MusicResync這個應用程式可讓您下載本地音樂的同步歌詞（.lrc 檔案）。</string>
     <string name="app_version">應用程式版本：%1$s</string>

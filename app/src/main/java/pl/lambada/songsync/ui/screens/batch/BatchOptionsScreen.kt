@@ -57,6 +57,8 @@ import pl.lambada.songsync.ui.components.SettingsHeadLabel
 import pl.lambada.songsync.ui.components.SwitchItem
 import pl.lambada.songsync.ui.screens.home.HomeViewModel
 import pl.lambada.songsync.ui.screens.home.components.batchDownload.LegacyPromptDialog
+import pl.lambada.songsync.ui.screens.lyricsFetch.components.NoConnectionDialogue
+import pl.lambada.songsync.util.ext.isOnline
 import pl.lambada.songsync.util.matching.LyricState
 
 /**
@@ -76,6 +78,7 @@ fun BatchOptionsScreen(
     val songs = viewModel.songsToBatchDownload
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var showLegacyPrompt by remember { mutableStateOf(false) }
+    var showNoConnection by remember { mutableStateOf(false) }
     // Advanced options start collapsed: the defaults are meant to be right for a first run, so "press Start" is
     // all a new user has to do. Collapsing only hides the rows — every stored value still applies as before.
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +114,8 @@ fun BatchOptionsScreen(
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Button(
                     onClick = {
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) showLegacyPrompt = true
+                        if (!context.isOnline()) showNoConnection = true
+                        else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) showLegacyPrompt = true
                         else startAndShowProgress()
                     },
                     enabled = songsToProcess > 0,
@@ -242,6 +246,13 @@ fun BatchOptionsScreen(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showNoConnection) {
+        NoConnectionDialogue(
+            onDismissRequest = { showNoConnection = false },
+            onOkRequest = { showNoConnection = false },
+        )
     }
 
     if (showLegacyPrompt) {

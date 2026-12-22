@@ -21,7 +21,6 @@
     <string name="please_try_again_later">Palun proovi hiljem uuesti</string>
     <string name="save_lrc_file">Salvesta .lrc fail</string>
     <string name="no_results">Tulemusi pole</string>
-    <string name="no_internet_server">Nutiseadmel puudub internetiühendus või server ei tööta</string>
     <string name="unknown">Teadmata</string>
     <string name="what_is_songsync">MusicResync võimaldab sul oma kohaliku muusikakogu jaoks allalaadida sünkroniseeritud laulusõnu (.lrc failidena).</string>
     <string name="extra_what_is_songsync">Võid ka konkreetsete laulude sõnu otsida (ja neid salvestada allalaadimiste kausta).</string>

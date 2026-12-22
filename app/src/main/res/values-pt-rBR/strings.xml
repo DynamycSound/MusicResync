@@ -21,7 +21,6 @@
     <string name="please_try_again_later">Por favor, tente novamente mais tarde</string>
     <string name="save_lrc_file">Salvar arquivo .lrc</string>
     <string name="no_results">Nenhum resultado</string>
-    <string name="no_internet_server">Sem conexão com a internet ou o servidor está fora do ar</string>
     <string name="unknown">Desconhecido</string>
     <string name="generated_using" translatable="false">Gerado usando MusicResync</string>
     <string name="what_is_songsync">MusicResync é um aplicativo que permite baixar letras sincronizadas (.lrc) para sua biblioteca de músicas local.</string>

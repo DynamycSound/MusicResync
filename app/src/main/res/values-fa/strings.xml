@@ -91,7 +91,6 @@
     <string name="no_results">بدون نتیجه</string>
     <string name="developer">توسعه‌دهنده</string>
     <string name="permission_denied">دسترسی منع شد</string>
-    <string name="no_internet_server">اتصال اینترنت برقرار نیست یا سرور خاموش است</string>
     <string name="unknown">ناشناخته</string>
     <string name="song_name_no_args">نام آهنگ</string>
     <string name="artist_name_no_args">نام هنرمند</string>

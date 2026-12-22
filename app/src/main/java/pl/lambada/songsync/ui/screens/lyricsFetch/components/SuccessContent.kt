@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import pl.lambada.songsync.R
 import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.ui.components.SongCard
+import pl.lambada.songsync.ui.theme.StatusColors
 import pl.lambada.songsync.ui.screens.lyricsFetch.LyricsFetchState
 import pl.lambada.songsync.util.Providers
 import pl.lambada.songsync.util.applyOffsetToLyrics
@@ -32,6 +34,7 @@ import pl.lambada.songsync.util.applyOffsetToLyrics
 @Composable
 fun SharedTransitionScope.SuccessContent(
     result: SongInfo,
+    unsure: Boolean,
     onTryAgain: () -> Unit,
     onEdit: () -> Unit,
     directOffset: Boolean,
@@ -70,6 +73,16 @@ fun SharedTransitionScope.SuccessContent(
         animatedVisibilityScope = animatedVisibilityScope,
         animateText = !disableMarquee,
     )
+
+    if (unsure) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.match_unsure),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = StatusColors.check,
+        )
+    }
 
     Spacer(modifier = Modifier.height(6.dp))
 

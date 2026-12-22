@@ -66,7 +66,6 @@
     <string name="batch_download_lyrics">歌詞を一括でダウンロード</string>
     <string name="downloading_lyrics">歌詞をダウンロード中</string>
     <string name="please_do_not_close_the_app_this_may_take_a_while">アプリを閉じずにしばらくお待ちください</string>
-    <string name="no_internet_server">インターネットが未接続またはサーバーがダウンしています</string>
     <string name="extra_what_is_songsync">特定の曲名を入力するだけでも歌詞を取得できます (ダウンロードして保存も可能)。</string>
     <string name="requires_higher_storage_permissions">このアプリは、音楽ライブラリをスキャンして歌詞を保存するためにストレージアクセスの許可が必要です。</string>
     <string name="artist_name_no_args">アーティスト名</string>

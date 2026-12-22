@@ -17,6 +17,7 @@ import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.nowplaying.LyricsLookup
 import pl.lambada.songsync.util.ResourceState
 import pl.lambada.songsync.util.ScreenState
+import pl.lambada.songsync.util.ext.isOnline
 import pl.lambada.songsync.util.networking.runSuspendCatching
 import pl.lambada.songsync.util.parseLyrics
 
@@ -59,7 +60,8 @@ class QuickLyricsSearchViewModel(
             }.getOrNull()
 
             if (found == null || !found.synced) {
-                updateLyricsState(ResourceState.Error(context.getString(R.string.no_synced_lyrics_found)))
+                val message = if (context.isOnline()) R.string.no_synced_lyrics_found else R.string.no_internet_message
+                updateLyricsState(ResourceState.Error(context.getString(message)))
             } else {
                 mutableState.update { it.copy(parsedLyrics = parseLyrics(found.text)) }
                 updateLyricsState(ResourceState.Success(found.text))
