@@ -28,15 +28,18 @@ import pl.lambada.songsync.util.ext.toLrcFile
 import pl.lambada.songsync.util.matching.FilenameParser
 import pl.lambada.songsync.util.matching.LocalTrack
 import pl.lambada.songsync.util.matching.LrcPrescan
+import pl.lambada.songsync.util.matching.LrcQuality
 import pl.lambada.songsync.util.matching.LyricState
 import pl.lambada.songsync.util.matching.MatchStrategy
 import pl.lambada.songsync.util.matching.MatchTier
 import pl.lambada.songsync.util.matching.QueryCandidate
 import pl.lambada.songsync.util.matching.SongMatchInfo
 import pl.lambada.songsync.util.matching.TextMatch
+import pl.lambada.songsync.util.networking.runSuspendCatching
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -45,6 +48,9 @@ import kotlin.coroutines.coroutineContext
  * (it looked fine in our player, which reads with lineSequence(), but broke everywhere else). Idempotent.
  */
 fun String.toCrlf(): String = replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
+
+/** The title and artist lines some providers put in the body; [generateLrcContent] writes its own. */
+private val ownHeader = Regex("""(?m)^\[(?:ti|ar):[^\]\n]*]\s*?\n""")
 
 fun generateLrcContent(
     song: SongInfo,
@@ -55,13 +61,17 @@ fun generateLrcContent(
 ): String {
     val offsetSign = if (offset >= 0) "+" else ""
     val offsetStr = if (!directOffset) "[offset:${offsetSign}${offset}]\n" else ""
-    val lyrics = if (directOffset && offset != 0) applyOffsetToLyrics(lyrics, offset) else lyrics
+    // Players show an unsynced file as text, header lines included, so plain lyrics are saved without them.
+    if (!LrcQuality.isTimed(lyrics)) return lyrics.toCrlf()
+    val timed = if (directOffset && offset != 0) applyOffsetToLyrics(lyrics, offset) else lyrics
 
-    return ("[ti:${song.songName}]\n" +
-        "[ar:${song.artistName}]\n" +
-        offsetStr +
-        "[by:$generatedUsingString]\n" +
-        lyrics).toCrlf()
+    return buildString {
+        song.songName?.takeIf { it.isNotBlank() }?.let { append("[ti:$it]\n") }
+        song.artistName?.takeIf { it.isNotBlank() }?.let { append("[ar:$it]\n") }
+        append(offsetStr)
+        append("[by:$generatedUsingString]\n")
+        append(timed.replace(ownHeader, ""))
+    }.toCrlf()
 }
 
 fun newLyricsFilePath(filePath: String?, song: SongInfo): File {
@@ -117,41 +127,18 @@ fun persistLyrics(
     return wroteLrc || embedded
 }
 
-fun handleFileNotFoundException(
+/** Before Android 11 an SD card can't be written by path, only through the folder the user picked for it. */
+private fun handleFileNotFoundException(
     context: Context,
     song: Song,
     file: File?,
     lrc: String,
     sdCardPath: String?
 ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !song.filePath!!.contains("/storage/emulated/0")) {
-        val sd = context.externalCacheDirs[1].absolutePath.substring(
-            0,
-            context.externalCacheDirs[1].absolutePath.indexOf("/Android/data")
-        )
-        val path = file?.absolutePath?.substringAfter(sd)?.split("/")?.dropLast(1)
-        var sdCardFiles = DocumentFile.fromTreeUri(context, Uri.parse(sdCardPath))
-        for (element in path!!) {
-            for (sdCardFile in sdCardFiles!!.listFiles()) {
-                if (sdCardFile.name == element) {
-                    sdCardFiles = sdCardFile
-                }
-            }
-        }
-        sdCardFiles?.listFiles()?.forEach {
-            if (it.name == file.name) {
-                it.delete()
-                return@forEach
-            }
-        }
-        sdCardFiles?.createFile("text/lrc", file.name)?.let {
-            val outputStream = context.contentResolver.openOutputStream(it.uri)
-            outputStream?.write(lrc.toCrlf().toByteArray())
-            outputStream?.close()
-        }
-    } else {
-        error("Unable to handle FileNotFoundException")
-    }
+    val songPath = song.filePath
+    if (file == null || songPath == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || songPath.contains("/storage/emulated/0"))
+        error("Could not write ${file?.name}")
+    saveToExternalPath(context, songPath, lrc, file.name, sdCardPath)
 }
 
 @SuppressLint("Range")
@@ -181,6 +168,13 @@ fun getFileDescriptorFromPath(
     }
 }
 
+/**
+ * Opens an audio file for a tag change. "rw" and not "w": "w" may empty the file on opening (it does on older
+ * Android versions), and TagLib has to read the file before writing to it.
+ */
+private fun openAudioForTagging(context: Context, filePath: String): ParcelFileDescriptor =
+    getFileDescriptorFromPath(context, filePath, mode = "rw") ?: error("Could not open $filePath")
+
 fun embedLyricsInFile(
     context: Context,
     filePath: String,
@@ -188,20 +182,17 @@ fun embedLyricsInFile(
     securityExceptionHandler: (PendingIntent) -> Unit = {}
 ): Boolean {
     return try {
-        val fd = getFileDescriptorFromPath(context, filePath, mode = "w")
-            ?: throw IllegalStateException("File descriptor is null")
-
-        val fileDescriptor = fd.dup().detachFd()
-        val metadata = TagLib.getMetadata(fileDescriptor, false) ?: error("Metadata is null")
-
-        TagLib.savePropertyMap(
-            fd.dup().detachFd(),
-            propertyMap = metadata.propertyMap.apply { put("LYRICS", arrayOf(lyrics.toCrlf())) }
-        )
-
+        val saved = openAudioForTagging(context, filePath).use { fd ->
+            val metadata = TagLib.getMetadata(fd.dup().detachFd(), false) ?: error("Metadata is null")
+            TagLib.savePropertyMap(
+                fd.dup().detachFd(),
+                propertyMap = metadata.propertyMap.apply { put("LYRICS", arrayOf(lyrics.toCrlf())) }
+            )
+        }
         // The embedded-lyrics scan memoises per file; the tags just changed, so force a fresh read next time.
         EmbeddedLyrics.invalidate(filePath)
-        true
+        if (!saved) Log.e("LyricsFetchViewModel", "TagLib could not write lyrics into $filePath")
+        saved
     } catch (securityException: SecurityException) {
         handleSecurityException(securityException, securityExceptionHandler)
         false
@@ -217,17 +208,17 @@ fun embedLyricsInFile(
  */
 fun removeEmbeddedLyrics(context: Context, filePath: String): Boolean {
     return try {
-        val fd = getFileDescriptorFromPath(context, filePath, mode = "w")
-            ?: throw IllegalStateException("File descriptor is null")
-        val metadata = TagLib.getMetadata(fd.dup().detachFd(), false) ?: error("Metadata is null")
-        val map = metadata.propertyMap
-        val lyricKeys = map.keys.filter { EmbeddedLyrics.isLyricsKey(it) }
-        if (lyricKeys.isEmpty()) return true
-        // TagLib's property-map save replaces the file's tags with the map, so keys left out are deleted.
-        lyricKeys.forEach { map.remove(it) }
-        val ok = TagLib.savePropertyMap(fd.dup().detachFd(), propertyMap = map)
-        EmbeddedLyrics.invalidate(filePath)
-        ok
+        openAudioForTagging(context, filePath).use { fd ->
+            val metadata = TagLib.getMetadata(fd.dup().detachFd(), false) ?: error("Metadata is null")
+            val map = metadata.propertyMap
+            val lyricKeys = map.keys.filter { EmbeddedLyrics.isLyricsKey(it) }
+            if (lyricKeys.isEmpty()) return true
+            // TagLib's property-map save replaces the file's tags with the map, so keys left out are deleted.
+            lyricKeys.forEach { map.remove(it) }
+            val ok = TagLib.savePropertyMap(fd.dup().detachFd(), propertyMap = map)
+            EmbeddedLyrics.invalidate(filePath)
+            ok
+        }
     } catch (e: Exception) {
         Log.e("MusicResync", "Error removing embedded lyrics: ${e.message}")
         false
@@ -245,10 +236,8 @@ fun embedCoverInFile(context: Context, filePath: String, imageUrl: String): Bool
         if (bytes.isEmpty()) return false
         val mime = if (imageUrl.substringBefore('?').endsWith(".png", ignoreCase = true)) "image/png" else "image/jpeg"
 
-        val fd = getFileDescriptorFromPath(context, filePath, mode = "w")
-            ?: throw IllegalStateException("File descriptor is null")
         val picture = Picture(bytes, "Cover", "Front Cover", mime)
-        TagLib.savePictures(fd.dup().detachFd(), arrayOf(picture))
+        openAudioForTagging(context, filePath).use { TagLib.savePictures(it.dup().detachFd(), arrayOf(picture)) }
     } catch (e: Exception) {
         Log.e("MusicResync", "Error embedding cover: ${e.message}")
         false
@@ -262,15 +251,14 @@ fun embedCoverInFile(context: Context, filePath: String, imageUrl: String): Bool
 fun writeCorrectedTags(context: Context, filePath: String, title: String?, artist: String?): Boolean {
     if (title.isNullOrBlank() && artist.isNullOrBlank()) return false
     return try {
-        val fd = getFileDescriptorFromPath(context, filePath, mode = "w")
-            ?: throw IllegalStateException("File descriptor is null")
-        val metadata = TagLib.getMetadata(fd.dup().detachFd(), false) ?: error("Metadata is null")
-        val updated = metadata.propertyMap.apply {
-            if (!title.isNullOrBlank()) put("TITLE", arrayOf(title))
-            if (!artist.isNullOrBlank()) put("ARTIST", arrayOf(artist))
+        openAudioForTagging(context, filePath).use { fd ->
+            val metadata = TagLib.getMetadata(fd.dup().detachFd(), false) ?: error("Metadata is null")
+            val updated = metadata.propertyMap.apply {
+                if (!title.isNullOrBlank()) put("TITLE", arrayOf(title))
+                if (!artist.isNullOrBlank()) put("ARTIST", arrayOf(artist))
+            }
+            TagLib.savePropertyMap(fd.dup().detachFd(), propertyMap = updated)
         }
-        TagLib.savePropertyMap(fd.dup().detachFd(), propertyMap = updated)
-        true
     } catch (e: Exception) {
         Log.e("MusicResync", "Error correcting tags: ${e.message}")
         false
@@ -299,26 +287,27 @@ enum class Providers(val displayName: String, val hasWordByWord: Boolean) {
     DEEZER("Deezer", false),
     APPLE("Apple Music", true),
     LRCLIB("LRCLib", false),
+    YOUTUBE_MUSIC("YouTube Music", false),
     LYRICSPLUS("LyricsPlus", true),
     BETTERLYRICS("BetterLyrics", true),
-    SPOTIFY("Spotify", false),
     QQMUSIC("QQ Music", true),
-    NETEASE("Netease", false) { val inf = 0 },
+    NETEASE("Netease", false),
 }
 
 /**
  * Default provider fallback chain (issue #6): the order providers are tried in until one has a match, unless
  * the user rearranges it in Settings. Deezer first (licensed synced lyrics, widest catalogue, no auth), LRCLib
- * second (fast, community-made), then the word-by-word direct providers, then the searchable catalogues.
+ * second (fast, community-made), YouTube Music third (timed lyrics for a lot of regional music the first two
+ * lack), then the word-by-word direct providers, then the remaining catalogues.
  */
 val defaultProviderFallbackOrder: List<Providers> = listOf(
     Providers.DEEZER,
     Providers.LRCLIB,
+    Providers.YOUTUBE_MUSIC,
     Providers.LYRICSPLUS,
     Providers.BETTERLYRICS,
-    Providers.NETEASE,
     Providers.APPLE,
-    Providers.SPOTIFY,
+    Providers.NETEASE,
     Providers.QQMUSIC,
 )
 
@@ -403,8 +392,8 @@ suspend fun downloadLyrics(
         val providerOrder = if (!autoTryProviders) listOf(configuredProviders.first()) else configuredProviders
         // Fast mode (recommended): same providers, same candidate ladder, same guards — just tighter retry/
         // timeout budgets, so a hung host costs seconds instead of half a minute.
-        val songConfig = if (settings.batchFastMode) MatchConfig.fast(providerOrder)
-        else MatchConfig(providerOrder = providerOrder)
+        val songConfig = (if (settings.batchFastMode) MatchConfig.fast(providerOrder)
+        else MatchConfig(providerOrder = providerOrder)).copy(format = settings.lyricsFormat)
 
         // Always overwrite once we've decided to process: replaces a stale/plain .lrc with the synced result.
         val info = matchAndSaveSong(song, settings, context, matcher, songConfig, correctMetadata, overwriteExisting = true, saveLrc = saveLrc, embedLyrics = embedLyrics, addUnsyncedFallback = addUnsyncedFallback(), onMetadataCorrected = onMetadataCorrected, onPlainAvailable = onPlainAvailable)
@@ -484,7 +473,7 @@ suspend fun matchAndSaveSong(
     var candidates = parsed
     if (artistGuessesFor(local, parsed).isEmpty()) {
         discoveryRan = true
-        discovered = runCatching {
+        discovered = runSuspendCatching {
             CoverIdentity.discover(context, song.filePath, parsed.map { it.asSearchString() }, local.durationSec)
         }.getOrNull()
         discovered?.let {
@@ -497,7 +486,7 @@ suspend fun matchAndSaveSong(
     // song's provider list can later show "found / no match / not tried" per provider.
     val attempted = LinkedHashSet<Providers>()
 
-    val hits = runCatching {
+    val hits = runSuspendCatching {
         matcher.search(local, candidates, config, onAttempt = { attempted.add(it) }, onSkipped = { attempted.remove(it) })
     }
         .getOrElse {
@@ -525,7 +514,7 @@ suspend fun matchAndSaveSong(
         if (!artistDisagreesWithAllGuesses(artistGuesses, resultArtist)) return true
         if (!discoveryRan) {
             discoveryRan = true
-            discovered = runCatching {
+            discovered = runSuspendCatching {
                 CoverIdentity.discover(context, song.filePath, candidates.map { it.asSearchString() }, local.durationSec)
             }.getOrNull()
         }
@@ -536,8 +525,7 @@ suspend fun matchAndSaveSong(
     for (hit in nonRejected) {
         coroutineContext.ensureActive()
         if (!confirmedByCover(hit.result.artist)) continue
-        val l = runCatching { matcher.fetchLyrics(hit, config) }.getOrNull()
-        if (!l.isNullOrBlank()) { chosen = hit; lyrics = l; break }
+        chosen = hit; lyrics = hit.lyrics; break
     }
 
     // No synced lyrics from the normal providers: run the same last-resort rescue the single-song screen uses
@@ -548,7 +536,7 @@ suspend fun matchAndSaveSong(
     var rescued: SmartLyricsMatcher.LastResortHit? = null
     if (chosen == null || lyrics == null) {
         coroutineContext.ensureActive()
-        rescued = runCatching {
+        rescued = runSuspendCatching {
             matcher.lastResort(local, candidates, config, coverBonus = CoverArtCompare.bonusFor(context, song.filePath))
         }.getOrNull()?.takeIf { it.synced }
         // The same impostor guard applies to rescues: a canonicalized identity whose artist agrees with none
@@ -577,7 +565,7 @@ suspend fun matchAndSaveSong(
         // Probe for plain (unsynced) lyrics even when the fallback toggle is off, so the batch can report
         // "N unsynced available" and let the user add them all with one tap later.
         if (addUnsyncedFallback || onPlainAvailable != null) {
-            val plain = runCatching { matcher.fetchPlainLyrics(local, candidates, config) }.getOrNull()
+            val plain = runSuspendCatching { matcher.fetchPlainLyrics(local, candidates, config) }.getOrNull()
             val plainBody = plain?.plainLyrics?.takeIf { confirmedByCover(plain.result.artist) }
             if (plainBody != null) {
                 val pTitle = plain.result.title
@@ -671,24 +659,26 @@ fun saveToExternalPath(
     fileName: String,
     newLyricsFilePath: String?
 ) {
-    val sd = context.externalCacheDirs[1].absolutePath.substringBefore("/Android/data")
+    val sd = context.externalCacheDirs.getOrNull(1)?.absolutePath?.substringBefore("/Android/data")
+        ?: error("no sd card found")
+    if (newLyricsFilePath.isNullOrBlank()) error("no sd card folder chosen in the settings")
     val path = sourceFilePath
         ?.toLrcFile()
         ?.absolutePath
         ?.substringAfter(sd)
         ?.split("/")
         ?.dropLast(1)
+        ?.filter { it.isNotEmpty() } // the path starts with a slash
         ?: error("path was null when trying to save to sd card")
     var sdCardFiles = DocumentFile.fromTreeUri(context, Uri.parse(newLyricsFilePath))
     path.forEach { element ->
         sdCardFiles = sdCardFiles?.listFiles()?.firstOrNull { it.name == element }
     }
-    sdCardFiles?.listFiles()?.firstOrNull { it.name == fileName }?.delete()
-    sdCardFiles?.createFile("text/lrc", fileName)?.let {
-        context.contentResolver.openOutputStream(it.uri)?.use { outputStream ->
-            outputStream.write(lrc.toCrlf().toByteArray())
-        }
-    }
+    val folder = sdCardFiles ?: error("the song's folder was not found on the sd card")
+    folder.listFiles().firstOrNull { it.name == fileName }?.delete()
+    val created = folder.createFile("text/lrc", fileName) ?: error("could not create $fileName on the sd card")
+    context.contentResolver.openOutputStream(created.uri)?.use { it.write(lrc.toCrlf().toByteArray()) }
+        ?: error("could not write $fileName on the sd card")
 }
 
 /**
@@ -699,13 +689,13 @@ fun saveToExternalPath(
  * @return the lyrics with the offset applied
  */
 fun applyOffsetToLyrics(lyrics: String, offset: Int): String {
-    val timestampRegex = Regex("""[\[<](\d+):(\d+)\.(\d+)[]>]""")
+    val timestampRegex = Regex("""[\[<](\d+):(\d+)(?:[.:](\d+))?[]>]""")
 
     fun applyOffset(minute: Int, second: Int, millisecond: Int): String {
         val totalMilliseconds = (minute * 60 * 1000) + (second * 1000) + millisecond + offset
         if (totalMilliseconds < 0) return "00:00.000" // Prevent negative times
 
-        val newMinutes = (totalMilliseconds / 60000) % 60
+        val newMinutes = totalMilliseconds / 60000
         val newSeconds = (totalMilliseconds / 1000) % 60
         val newMilliseconds = (totalMilliseconds % 1000)
 
@@ -730,21 +720,8 @@ fun applyOffsetToLyrics(lyrics: String, offset: Int): String {
     }
 }
 
-fun parseLyrics(lyrics: String): List<Pair<String, String>> {
-    val timestampRegex = Regex("""[\[<](\d+):(\d+)\.(\d+)[]>]""")
-    val lines = lyrics.lines()
-
-    return lines.mapNotNull { line ->
-        val match = timestampRegex.find(line) ?: return@mapNotNull null
-        val (minute, second, millisecond) = match.destructured
-
-        val startChar = line[0]
-        val endChar = if (startChar == '[') ']' else '>'
-
-        val timestamp = "${minute}:${second}.${millisecond.padStart(3, '0')}"
-        val text = line.substringAfter(endChar).trim()
-
-        timestamp to text
-    }
+fun parseLyrics(lyrics: String): List<Pair<String, String>> = parseSyncedLrc(lyrics).map { line ->
+    val ms = line.timeMs
+    "%02d:%02d.%03d".format(Locale.ROOT, ms / 60_000, ms / 1_000 % 60, ms % 1_000) to line.text
 }
 

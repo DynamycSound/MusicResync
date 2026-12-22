@@ -1,6 +1,8 @@
 package pl.lambada.songsync.ui.screens.player
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaPlayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -32,7 +34,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Job
-import java.net.UnknownHostException
+import java.io.IOException
 import pl.lambada.songsync.nowplaying.FoundLyrics
 import pl.lambada.songsync.ui.components.ArtworkBackdrop
 import pl.lambada.songsync.ui.components.SourceRow
@@ -84,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -120,6 +123,7 @@ import pl.lambada.songsync.util.parseSyncedLrc
 import pl.lambada.songsync.util.cache.SongCache
 import pl.lambada.songsync.util.cache.SongCacheEntry
 import pl.lambada.songsync.util.matching.LyricState
+import pl.lambada.songsync.util.networking.runSuspendCatching
 import pl.lambada.songsync.util.showToast
 import pl.lambada.songsync.util.toCrlf
 import java.io.File
@@ -128,6 +132,9 @@ import kotlin.math.roundToInt
 
 /** Half-width of the stable, absolute offset slider range (±10s). A saved -3.9s sits visibly left of centre. */
 private const val OFFSET_RANGE_MS = 10000f
+
+/** How much bigger the line being sung is drawn. */
+private const val CURRENT_LINE_SCALE = 1.12f
 
 /** Where the player's lyrics come from: what it opened with, the best match online, or one source. */
 private sealed interface PlayerSource {
@@ -232,8 +239,32 @@ fun SyncedLyricsPlayerScreen(
         mutableFloatStateOf(baseAppliedOffsetMs.toFloat().coerceIn(-OFFSET_RANGE_MS, OFFSET_RANGE_MS))
     }
 
+    // Playing here takes over from whatever music app is running, and stops when something else takes over.
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val focusListener = remember {
+        AudioManager.OnAudioFocusChangeListener { change ->
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                runCatching { player.pause() }
+                isPlaying = false
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION") // the AudioFocusRequest version needs Android 8
+    fun startPlaying() {
+        val focus = audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return // e.g. during a call
+        // start() throws for a file the phone can't play.
+        if (runCatching { player.start() }.isSuccess) isPlaying = true
+        else showToast(context, context.getString(R.string.error))
+    }
+
     DisposableEffect(Unit) {
-        onDispose { runCatching { player.release() } }
+        onDispose {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(focusListener)
+            runCatching { player.release() }
+        }
     }
 
     LaunchedEffect(filePath, coverVersion) {
@@ -265,7 +296,7 @@ fun SyncedLyricsPlayerScreen(
     // Auto-play on open so the user can immediately verify the sync (especially when arriving from the
     // result screen's "Adjust timing").
     LaunchedEffect(Unit) {
-        runCatching { if (!player.isPlaying) { player.start(); isPlaying = true } }
+        if (!player.isPlaying) startPlaying()
     }
 
     // The offset-tuned LRC the user is currently previewing: the neutral lyrics with the slider's absolute offset
@@ -398,7 +429,7 @@ fun SyncedLyricsPlayerScreen(
 
     fun togglePlay() {
         if (player.isPlaying) { player.pause(); isPlaying = false }
-        else { player.start(); isPlaying = true }
+        else startPlaying()
     }
 
     fun applyOffsetSeek() {
@@ -406,7 +437,7 @@ fun SyncedLyricsPlayerScreen(
         val target = max(0, positionMs - 2500)
         runCatching { player.seekTo(target) }
         positionMs = target
-        if (!player.isPlaying) { player.start(); isPlaying = true }
+        if (!player.isPlaying) startPlaying()
     }
 
     var timingOpen by remember { mutableStateOf(false) }
@@ -440,11 +471,11 @@ fun SyncedLyricsPlayerScreen(
         val provider = (choice as? PlayerSource.One)?.provider
         searching = true
         searchJob = scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { find(provider, durationMs.toLong()) } }
+            val result = withContext(Dispatchers.IO) { runSuspendCatching { find(provider, durationMs.toLong()) } }
             searching = false
             val found = result.getOrNull()
             when {
-                result.exceptionOrNull() is UnknownHostException ->
+                result.exceptionOrNull() is IOException ->
                     sourceMessage = context.getString(R.string.live_lyrics_no_connection)
                 found == null -> sourceMessage = provider
                     ?.let { context.getString(R.string.live_lyrics_not_found_on, it.displayName) }
@@ -520,7 +551,7 @@ fun SyncedLyricsPlayerScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = ::leave) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -529,11 +560,11 @@ fun SyncedLyricsPlayerScreen(
                 ),
                 actions = {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("Find lyrics online") },
+                            text = { Text(stringResource(R.string.find_lyrics_online)) },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             onClick = { menuExpanded = false; onFindOnline() }
                         )
@@ -543,7 +574,7 @@ fun SyncedLyricsPlayerScreen(
                             onClick = { menuExpanded = false; embedTunedLyrics() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Remove current lyrics") },
+                            text = { Text(stringResource(R.string.remove_current_lyrics)) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -627,7 +658,7 @@ fun SyncedLyricsPlayerScreen(
                     }
                 } else if (lines.isEmpty()) {
                     Text(
-                        "No synced lyrics found for this song.",
+                        stringResource(R.string.no_synced_lyrics_found),
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -647,7 +678,7 @@ fun SyncedLyricsPlayerScreen(
                             )
                             // Emphasis via graphicsLayer scale (no relayout) + a constant font size, so the
                             // current line grows smoothly instead of forcing a text re-measure each change.
-                            val scale by animateFloatAsState(if (isCurrent) 1.12f else 1f, label = "lineScale")
+                            val scale by animateFloatAsState(if (isCurrent) CURRENT_LINE_SCALE else 1f, label = "lineScale")
                             Text(
                                 text = lines[i].text.ifBlank { "♪" },
                                 color = color,
@@ -655,7 +686,8 @@ fun SyncedLyricsPlayerScreen(
                                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                 lineHeight = 30.sp,
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    // Room for the current line to grow without running off the screen.
+                                    .fillMaxWidth(1f / CURRENT_LINE_SCALE)
                                     .graphicsLayer {
                                         scaleX = scale; scaleY = scale
                                         transformOrigin = TransformOrigin(0f, 0.5f)
@@ -665,7 +697,7 @@ fun SyncedLyricsPlayerScreen(
                                         val seekTo = max(0, lines[i].timeMs.toInt() - offsetMs.roundToInt())
                                         runCatching { player.seekTo(seekTo) }
                                         positionMs = seekTo
-                                        if (!player.isPlaying) { player.start(); isPlaying = true }
+                                        if (!player.isPlaying) startPlaying()
                                     }
                             )
                         }
@@ -761,7 +793,7 @@ fun SyncedLyricsPlayerScreen(
                 Spacer(Modifier.height(8.dp))
 
                 // Equal-weight side boxes flank the play/pause button so it sits exactly at the bottom-centre.
-                // Left: lyrics timing and rewind 5s. Right: the blue "Apply" button that saves the sync.
+                // Left: lyrics timing and rewind 5s. Right: the "Apply" button that saves the sync.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -778,7 +810,7 @@ fun SyncedLyricsPlayerScreen(
                         IconButton(onClick = {
                             val t = max(0, positionMs - 5000); runCatching { player.seekTo(t) }; positionMs = t
                         }) {
-                            Icon(Icons.Filled.Replay, contentDescription = "Back 5s", modifier = Modifier.size(28.dp))
+                            Icon(Icons.Filled.Replay, contentDescription = stringResource(R.string.back_5_seconds), modifier = Modifier.size(28.dp))
                         }
                     }
                     FilledIconButton(
@@ -788,7 +820,7 @@ fun SyncedLyricsPlayerScreen(
                     ) {
                         Icon(
                             if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            contentDescription = stringResource(if (isPlaying) R.string.live_lyrics_pause else R.string.live_lyrics_play),
                             modifier = Modifier.size(34.dp)
                         )
                     }
@@ -812,8 +844,8 @@ fun SyncedLyricsPlayerScreen(
                             enabled = !searching && !saving && sourceMessage == null,
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF1565C0),
-                                contentColor = Color.White,
+                                containerColor = colors.vivid,
+                                contentColor = if (colors.vivid.luminance() > 0.5f) Color.Black else Color.White,
                             )
                         ) {
                             Text(stringResource(R.string.apply))

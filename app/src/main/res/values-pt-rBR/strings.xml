@@ -18,7 +18,6 @@
     <string name="download_complete">Download concluído</string>
     <string name="success">Sucesso: %1$d</string>
     <string name="failed">Falhou: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">Limite de taxa da API do Spotify atingido</string>
     <string name="please_try_again_later">Por favor, tente novamente mais tarde</string>
     <string name="save_lrc_file">Salvar arquivo .lrc</string>
     <string name="no_results">Nenhum resultado</string>
@@ -28,16 +27,12 @@
     <string name="what_is_songsync">MusicResync é um aplicativo que permite baixar letras sincronizadas (.lrc) para sua biblioteca de músicas local.</string>
     <string name="extra_what_is_songsync">Você também pode pesquisar músicas específicas para obter suas letras (e salvá-las nos downloads).</string>
     <string name="app_version">Versão do aplicativo: %1$s</string>
-    <string name="spotify_for_developers">Spotify para Desenvolvedores</string>
-    <string name="spotifylyrics_api" translatable="false">SpotifyLyrics API</string>
     <string name="about_songsync">Sobre o MusicResync</string>
-    <string name="how_we_get_lyrics">O MusicResync usa a API do SpotifyLyrics para obter letras de músicas. Você pode encontrar mais informações sobre a API do SpotifyLyrics na página do GitHub.</string>
     <string name="view_on_github">Ver no GitHub</string>
     <string name="we_are_open_source">MusicResync é um projeto de código aberto. Você pode encontrar o código-fonte no GitHub.</string>
     <string name="contributors">Contribuidores</string>
     <string name="github" translatable="false">GitHub</string>
     <string name="telegram" translatable="false">Telegram</string>
-    <string name="spotify_api" translatable="false">Spotify API</string>
     <string name="source_code">Código-fonte</string>
     <string name="developer">Desenvolvedor</string>
     <string name="permission_denied">Permissão negada</string>
@@ -80,14 +75,9 @@
     <string name="save">Salvar</string>
     <string name="credentials_saved">Credenciais salvas</string>
     <string name="invalid_credentials">Credenciais inválidas</string>
-    <string name="spotify_client_secret">Segredo do Cliente Spotify</string>
-    <string name="spotify_client_id">ID do Cliente Spotify</string>
-    <string name="way_to_get_token">Forma de obter token do Spotify</string>
     <string name="cant_be_empty">Campos não podem estar vazios</string>
     <string name="default_keys">Credenciais padrão da API</string>
-    <string name="web_player_keys">API do Web Player</string>
     <string name="custom_keys">Credenciais personalizadas da API</string>
-    <string name="change_api_strategy">Você também pode tentar maneiras alternativas de conectar à rede do Spotify nas configurações.</string>
     <string name="theme">Tema</string>
     <string name="pure_black_theme">Tema preto puro</string>
     <string name="restart_the_app">Reinicie o aplicativo para que as alterações tenham efeito</string>

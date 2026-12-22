@@ -4,41 +4,29 @@ import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 
 /**
- * Data class for storing song information.
- * Used for both local and remote songs.
- * The only difference is that local songs have songLink set to null.
- * @param songName The name of the song.
- * @param artistName The name of the artist.
- * @param songLink The link to the song.
- * @param albumCoverLink The link to the album cover.
- * @param lrcLibID The ID for LRCLib.
- * @param qqPayload The payload for QQMusic.
- * @param neteaseID The ID for Netease.
- * @param appleID The ID for Apple Music.
- * @param musixmatchID The ID for Musixmatch.
- * @param hasSyncedLyrics Flag indicating if the song has synced lyrics (Musixmatch-only).
- * @param hasUnsyncedLyrics Flag indicating if the song has unsynced lyrics (Musixmatch-only).
- * @param syncedLyrics The synced lyrics (Musixmatch-only).
- * @param unsyncedLyrics The unsynced lyrics (Musixmatch-only).
+ * A song as the app or a lyrics provider knows it. Local songs have no [songLink].
+ *
+ * The `…ID`/`qqPayload` fields are the token the provider that found the song needs to fetch its lyrics.
+ * [album] and [durationSec] are what the provider says about the recording it found, so the matcher can tell
+ * the right version of a song from a namesake or a remix.
  */
-@Suppress("SpellCheckingInspection")
 @Parcelize
 data class SongInfo(
     var songName: String?,
     var artistName: String? = null,
     var songLink: String? = null,
     var albumCoverLink: String? = null,
-    var lrcLibID: Int? = null, // LRCLib-only
-    var qqPayload: String? = null, // QQMusic-only
-    var neteaseID: Long? = null, // Netease-only
-    var appleID: Long? = null, // Apple-only
-    var deezerID: Long? = null, // Deezer-only
-    var musixmatchID: Long? = null, // Musixmatch-only
-    var hasSyncedLyrics: Boolean? = null, // Musixmatch-only
-    var hasUnsyncedLyrics: Boolean? = null, // Musixmatch-only
-    var syncedLyrics: String? = null, // Musixmatch-only
-    var unsyncedLyrics: String? = null, // Musixmatch-only
-    var availableLanguages: List<String> = emptyList(), // Musixmatch-only
-    var originalLanguage: String? = null, // Musixmatch-only
-    var currentLanguage: String? = null, // Musixmatch-only
-) : Parcelable
+    var lrcLibID: Int? = null,
+    var qqPayload: String? = null,
+    var neteaseID: Long? = null,
+    var appleID: Long? = null,
+    var deezerID: Long? = null,
+    var youTubeID: String? = null,
+    var album: String? = null,
+    var durationSec: Double? = null,
+) : Parcelable {
+
+    /** Title and artist as one search string, leaving out whichever is unknown. */
+    fun searchText(): String =
+        listOfNotNull(songName, artistName).filter { it.isNotBlank() }.joinToString(" ").trim()
+}

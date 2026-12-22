@@ -22,7 +22,7 @@
 
 # --- kotlinx.serialization ---
 # Release builds are minified (R8). These keep generated serializers + @Serializable companions so
-# JSON (de)serialization of provider responses and the cached Spotify secrets keeps working.
+# JSON (de)serialization of provider responses keeps working.
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
 
 -if @kotlinx.serialization.Serializable class **

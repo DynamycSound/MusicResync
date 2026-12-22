@@ -4,14 +4,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class NeteaseResponse(
-    val result: NeteaseResult,
-    val code: Int
+    val result: NeteaseResult? = null,
+    val code: Int = 200
 )
 
 @Serializable
 data class NeteaseResult(
-    val songs: List<NeteaseSong>,
-    val songCount: Int
+    val songs: List<NeteaseSong> = emptyList(),
+    val songCount: Int = 0
 )
 
 @Serializable
@@ -35,13 +35,13 @@ data class NeteaseArtist(
 
 @Serializable
 data class NeteaseLyricsResponse(
-    val lrc: NeteaseLyrics,
-    val tlyric: NeteaseLyrics?,
-    val romalrc: NeteaseLyrics?,
-    val code: Int
+    val lrc: NeteaseLyrics? = null,
+    val tlyric: NeteaseLyrics? = null,
+    val romalrc: NeteaseLyrics? = null,
+    val code: Int = 200
 )
 
 @Serializable
 data class NeteaseLyrics(
-    val lyric: String
+    val lyric: String? = null
 )

@@ -515,27 +515,6 @@ class HomeViewModel(
         filterSongs()
     }
 
-    suspend fun getSongInfo(query: SongInfo): SongInfo? =
-        lyricsProviderService.getSongInfo(query, provider = userSettingsController.selectedProvider)
-
-    suspend fun getSyncedLyrics(title: String, artist: String): String? {
-        return try {
-            // Self-contained two-step: resolve the SongInfo (with its provider token) and immediately fetch its
-            // lyrics from that same object, so nothing relies on shared provider-service state.
-            val provider = userSettingsController.selectedProvider
-            val info = lyricsProviderService.getSongInfo(SongInfo(title, artist), provider = provider) ?: return null
-            lyricsProviderService.getSyncedLyrics(
-                info,
-                provider = provider,
-                includeTranslationNetEase = userSettingsController.includeTranslation,
-                includeRomanizationNetEase = userSettingsController.includeRomanization,
-                multiPersonWordByWord = userSettingsController.multiPersonWordByWord,
-            )
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     fun selectSong(song: Song, newValue: Boolean) {
         if (newValue) {
             song.filePath?.let { selectedSongs.add(it) }

@@ -61,8 +61,9 @@ private val lrcTag = Regex("""\[[^]]*]|<\d{1,2}:\d{2}[.:]\d{1,3}>""")
 @Composable
 fun LyricsSuccessContent(
     lyrics: String,
-    onSaveLyrics: () -> Unit,
-    onEmbedLyrics: () -> Unit,
+    /** Both return whether the lyrics were really written, so the button only turns to "saved" when they were. */
+    onSaveLyrics: () -> Boolean,
+    onEmbedLyrics: () -> Boolean,
     onAdjustTiming: (() -> Unit)? = null,
     /** Fetches cover candidates for the thumbnail picker; null for non-local sources (no file to write to). */
     onRequestCovers: (suspend () -> List<String>)? = null,
@@ -93,14 +94,14 @@ fun LyricsSuccessContent(
                 saved = savedLrc,
                 idleText = stringResource(R.string.save_lrc_file),
                 savedText = stringResource(R.string.saved_as_lrc),
-                onClick = { onSaveLyrics(); savedLrc = true },
+                onClick = { savedLrc = onSaveLyrics() },
                 modifier = Modifier.weight(1f),
             )
             SaveButton(
                 saved = embedded,
                 idleText = stringResource(R.string.embed_lyrics_in_file),
                 savedText = stringResource(R.string.embedded_lyrics),
-                onClick = { onEmbedLyrics(); embedded = true },
+                onClick = { embedded = onEmbedLyrics() },
                 modifier = Modifier.weight(1f),
             )
         }

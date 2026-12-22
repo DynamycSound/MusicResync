@@ -61,7 +61,6 @@
     <string name="please_do_not_close_the_app_this_may_take_a_while">Prosím nezavírejte aplikaci, toto může trvat dlouho</string>
     <string name="success">Úspěch: %1$d</string>
     <string name="failed">Selhalo: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">Limit možných požadavků Spotify API dosažen</string>
     <string name="what_is_songsync">MusicResync je aplikace, která umožňuje stahování synchronizovaného textu (.lrc soubory) pro vaší muziku.</string>
     <string name="changelog">Seznam změn:\n%1$s</string>
     <string name="provider">Poskytovatel textů</string>
@@ -104,10 +103,7 @@
     <string name="notification_access">Přístup ke notifikací (Volitelné)</string>
     <string name="no_internet_server">Zádný přístup ke internetu nebo server nereaguje na požadavky</string>
     <string name="extra_what_is_songsync">Můžete také hledat pro dané písně a získat její text (a uložit ho do stažených).</string>
-    <string name="spotify_for_developers">Spotify pro Vývojáře</string>
-    <string name="how_we_get_lyrics">MusicResync používá SpotifyLyrics API ke získání textů pro písně. Můžete zjistit více informací o SpotifyLyrics API na jejich GitHub stránkách.</string>
     <string name="requires_higher_storage_permissions">Táto aplikace potřebuje přístup k uložišti pro skenování vaší hudební knihovnu a ukládání textů.</string>
-    <string name="way_to_get_token">Způsob jak získat Spotify token</string>
     <string name="thanks_to">Díky kvůli</string>
     <string name="song_path_description">Ukázat cestu pro soubor písně ve seznamu písní</string>
     <string name="pure_black_theme_summary">Použít čistě-černé téma když je zapnutý tmavý režim</string>
@@ -121,7 +117,6 @@
     <string name="clear">Vymazat</string>
     <string name="credentials_saved">Přihlašovací údaje uloženy</string>
     <string name="invalid_credentials">Neplatné přihlašovací údaje</string>
-    <string name="change_api_strategy">Můžete také vyzkoušet jinačí způsoby pro připojení ke Spotify ve nastavení.</string>
     <string name="set_sd_path">Nastavte umístění ke vaší SD kartě tady. Toto je povinné pro Android 10 a nižší.</string>
     <string name="no_sd_card_path_set">Žádné umístění pro SD kartu bylo nastavené!</string>
     <string name="sd_card_path_set_successfully">Umístění pro SD kartu nastaveno úspěšně!</string>

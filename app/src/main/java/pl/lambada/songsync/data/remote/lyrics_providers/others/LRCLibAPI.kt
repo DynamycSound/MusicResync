@@ -43,12 +43,12 @@ class LRCLibAPI {
     suspend fun getSongInfo(query: SongInfo, offset: Int = 0): SongInfo? {
         val search = withContext(Dispatchers.IO) {
             URLEncoder.encode(
-                "${query.songName} ${query.artistName}",
+                query.searchText(),
                 StandardCharsets.UTF_8.toString()
             )
         }
 
-        if (search == "+")
+        if (search.isEmpty())
             throw EmptyQueryException()
 
         val response = client.get(
@@ -70,7 +70,9 @@ class LRCLibAPI {
         return SongInfo(
             songName = song.trackName,
             artistName = song.artistName,
-            lrcLibID = song.id
+            lrcLibID = song.id,
+            album = song.albumName,
+            durationSec = song.duration,
         )
     }
 

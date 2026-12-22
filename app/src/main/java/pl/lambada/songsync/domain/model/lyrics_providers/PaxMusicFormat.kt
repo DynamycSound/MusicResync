@@ -4,24 +4,25 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class PaxResponse(
-    val type: String,
-    val content: List<PaxLyrics>?
+    val type: String? = null,
+    val content: List<PaxLyrics>? = null
 )
 
 @Serializable
 data class PaxLyrics(
-    val text: List<PaxLyricsLineDetails>,
-    val timestamp: Int,
-    val oppositeTurn: Boolean,
-    val background: Boolean,
-    val backgroundText: List<PaxLyricsLineDetails>,
-    val endtime: Int
+    val text: List<PaxLyricsLineDetails> = emptyList(),
+    val timestamp: Int? = null,
+    val oppositeTurn: Boolean = false,
+    val background: Boolean = false,
+    val backgroundText: List<PaxLyricsLineDetails> = emptyList(),
+    val endtime: Int? = null
 )
 
 @Serializable
 data class PaxLyricsLineDetails(
-    val text: String,
-    val part: Boolean,
-    val timestamp: Int?,
-    val endtime: Int?
+    val text: String = "",
+    /** The word goes on in the next syllable, so no space follows. */
+    val part: Boolean = false,
+    val timestamp: Int? = null,
+    val endtime: Int? = null
 )

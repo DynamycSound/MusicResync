@@ -4,8 +4,29 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import pl.lambada.songsync.util.EmptyQueryException
 import pl.lambada.songsync.util.NoTrackFoundException
+import java.io.IOException
 import kotlin.math.min
 import kotlin.random.Random
+
+/** The service refuses requests for a while (rate limit), so asking again right away is pointless. */
+class ServiceBusyException(service: String) : IOException("$service is busy, pausing")
+
+/** Remembers that a service asked for fewer requests, and holds further ones back for [pauseMs]. */
+class RateLimitPause(private val service: String, private val pauseMs: Long = 60_000L) {
+    @Volatile
+    private var pausedUntil = 0L
+
+    /** Throws while the pause lasts. */
+    fun check() {
+        if (System.currentTimeMillis() < pausedUntil) throw ServiceBusyException(service)
+    }
+
+    /** Starts the pause. */
+    fun begin(): Nothing {
+        pausedUntil = System.currentTimeMillis() + pauseMs
+        throw ServiceBusyException(service)
+    }
+}
 
 /**
  * Runs [block] with exponential backoff + jitter, retrying transient failures (timeouts, dropped connections,
@@ -31,7 +52,7 @@ suspend fun <T> withRetry(
             attempt++
             // "No track found" / "empty query" are definitive answers, not transient failures -- retrying
             // them just wastes seconds per provider and makes the search feel like it hangs.
-            val nonRetryable = e is NoTrackFoundException || e is EmptyQueryException
+            val nonRetryable = e is NoTrackFoundException || e is EmptyQueryException || e is ServiceBusyException
             if (nonRetryable || attempt >= maxAttempts) throw e
             val exp = baseDelayMs shl (attempt - 1)            // base * 2^(attempt-1)
             val delayMs = min(exp + Random.nextLong(0, baseDelayMs.coerceAtLeast(1)), maxDelayMs)
@@ -40,3 +61,16 @@ suspend fun <T> withRetry(
         }
     }
 }
+
+/**
+ * [runCatching] for suspending work: failures come back as a [Result], but a cancelled coroutine stays cancelled
+ * instead of being mistaken for a failed request.
+ */
+suspend fun <T> runSuspendCatching(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (c: CancellationException) {
+        throw c
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }

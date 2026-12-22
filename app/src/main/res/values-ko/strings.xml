@@ -17,7 +17,6 @@
     <string name="download_complete">다운로드 완료</string>
     <string name="success">성공: %1$d</string>
     <string name="failed">실패한: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">Spotify API 요청 한도에 도달했습니다</string>
     <string name="please_try_again_later">나중에 다시 시도해주세요</string>
     <string name="save_lrc_file">.lrc 파일 저장</string>
     <string name="no_results">결과 없음</string>
@@ -26,9 +25,7 @@
     <string name="what_is_songsync">MusicResync는 로컬 음악 라이브러리를 위한 동기화된 가사(.lrc 파일)를 다운로드할 수 있게 해주는 앱입니다.</string>
     <string name="extra_what_is_songsync">특정 곡을 검색하여 가사를 가져오고 다운로드 폴더에 저장할 수도 있습니다.</string>
     <string name="app_version">앱 버전: %1$s</string>
-    <string name="spotify_for_developers">Spotify 개발자용</string>
     <string name="about_songsync">MusicResync 정보</string>
-    <string name="how_we_get_lyrics">MusicResync는 곡의 가사를 가져오기 위해 SpotifyLyrics API를 사용합니다. SpotifyLyrics API에 대한 자세한 정보는 GitHub 페이지에서 확인할 수 있습니다.</string>
     <string name="view_on_github">GitHub에서 보기</string>
     <string name="we_are_open_source">MusicResync는 오픈 소스 프로젝트입니다. 소스 코드는 GitHub에서 확인할 수 있습니다.</string>
     <string name="contributors">기여자</string>

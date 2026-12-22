@@ -125,7 +125,7 @@ fun SharedTransitionScope.LyricsFetchScreen(
                     IconButton(onClick = { expandedProviders = !expandedProviders }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More"
+                            contentDescription = stringResource(R.string.more_options)
                         )
                     }
                     // Remembered per-song provider outcome (from the last batch/fetch) shown under each
@@ -302,8 +302,8 @@ fun SharedTransitionScope.LyricsFetchScreen(
                             Spacer(modifier = Modifier.height(16.dp))
                             if (plain != null) {
                                 Button(onClick = {
-                                    viewModel.acceptPlainLyrics(plain, plainSong, context)
-                                    navController.popBackStack(navController.graph.startDestinationId, false)
+                                    if (viewModel.acceptPlainLyrics(plain, plainSong, context))
+                                        navController.popBackStack(navController.graph.startDestinationId, false)
                                 }) {
                                     Text(stringResource(R.string.add_plain_lyrics))
                                 }

@@ -9,8 +9,7 @@ import pl.lambada.songsync.data.remote.lyrics_providers.others.LastResortAPI
 import pl.lambada.songsync.data.remote.lyrics_providers.others.LyricsPlusAPI
 import pl.lambada.songsync.data.remote.lyrics_providers.others.NeteaseAPI
 import pl.lambada.songsync.data.remote.lyrics_providers.others.QQMusicAPI
-import pl.lambada.songsync.data.remote.lyrics_providers.spotify.SpotifyAPI
-import pl.lambada.songsync.data.remote.lyrics_providers.spotify.SpotifyLyricsAPI
+import pl.lambada.songsync.data.remote.lyrics_providers.others.YouTubeMusicAPI
 import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.util.EmptyQueryException
 import pl.lambada.songsync.util.InternalErrorException
@@ -19,6 +18,7 @@ import pl.lambada.songsync.util.Providers
 import pl.lambada.songsync.util.matching.ConfidenceScorer
 import pl.lambada.songsync.util.matching.FilenameParser
 import pl.lambada.songsync.util.matching.LocalTrack
+import pl.lambada.songsync.util.matching.LrcQuality
 import pl.lambada.songsync.util.matching.MatchTier
 import pl.lambada.songsync.util.matching.ProviderResult
 import java.io.FileNotFoundException
@@ -28,29 +28,18 @@ import java.net.UnknownHostException
  * Service class for interacting with different lyrics providers.
  */
 class LyricsProviderService {
-    // Spotify API token
-    private val spotifyAPI = SpotifyAPI()
-
     // Apple API
     private val appleAPI = AppleAPI()
 
     // Internal last-resort canonicalizer (iTunes/Deezer) — also a source of extra cover art.
     private val lastResortAPI = LastResortAPI()
 
-    // NOTE: this service holds NO per-request mutable state. The provider-specific lookup tokens (Spotify link,
-    // LRCLib id, Netease id, QQ payload, Apple id) travel on the SongInfo returned by getSongInfo and are passed
+    // NOTE: this service holds NO per-request mutable state. The provider-specific lookup tokens (LRCLib id, Netease id, QQ payload, Apple id…) travel on the SongInfo returned by getSongInfo and are passed
     // back explicitly into getSyncedLyrics. The previous design stashed them in shared fields, so two overlapping
     // lookups on the same instance could read each other's token. Keeping the flow stateless removes that race.
 
     /**
-     * Refreshes the access token by sending a request to the Spotify API.
-     */
-    suspend fun refreshSpotifyToken() = kotlin.runCatching {
-        spotifyAPI.refreshToken()
-    }
-
-    /**
-     * Gets song information from the Spotify API.
+     * Finds [query] at [provider].
      * @param query The SongInfo object with songName and artistName fields filled.
      * @param offset (optional) The offset used for trying to find a better match or searching again.
      * @return The SongInfo object containing the song information.
@@ -64,15 +53,27 @@ class LyricsProviderService {
     )
     suspend fun getSongInfo(query: SongInfo, offset: Int = 0, provider: Providers): SongInfo? {
         return try {
-            // Each provider populates its own lookup token directly on the returned SongInfo (songLink/lrcLibID/
-            // neteaseID/qqPayload/appleID), so the caller can hand the same SongInfo back to getSyncedLyrics.
+            // Each provider populates its own lookup token directly on the returned SongInfo (lrcLibID, appleID…), so the caller can hand the same SongInfo back to getSyncedLyrics.
             when (provider) {
-                Providers.SPOTIFY -> spotifyAPI.getSongInfo(query, offset) ?: throw NoTrackFoundException()
                 Providers.LRCLIB -> LRCLibAPI().getSongInfo(query, offset) ?: throw NoTrackFoundException()
                 Providers.NETEASE -> NeteaseAPI().getSongInfo(query, offset) ?: throw NoTrackFoundException()
                 Providers.QQMUSIC -> QQMusicAPI().getSongInfo(query, offset) ?: throw NoTrackFoundException()
                 Providers.APPLE -> appleAPI.getSongInfo(query, offset) ?: throw NoTrackFoundException()
                 Providers.DEEZER -> DeezerAPI().getSongInfo(query, offset) ?: throw NoTrackFoundException()
+                Providers.YOUTUBE_MUSIC -> {
+                    val search = query.searchText().ifEmpty { throw EmptyQueryException() }
+                    val track = YouTubeMusicAPI().searchCandidates(search, offset + 1).getOrNull(offset)
+                        ?: throw NoTrackFoundException()
+                    SongInfo(
+                        songName = track.title,
+                        artistName = track.artist,
+                        songLink = "https://music.youtube.com/watch?v=${track.videoId}",
+                        albumCoverLink = track.coverUrl,
+                        youTubeID = track.videoId,
+                        album = track.album,
+                        durationSec = track.durationSec,
+                    )
+                }
                 // Direct-fetch providers: no search endpoint, so there is nothing to paginate — the query itself
                 // is the lookup token and getSyncedLyrics performs the actual fetch.
                 Providers.LYRICSPLUS, Providers.BETTERLYRICS ->
@@ -90,7 +91,7 @@ class LyricsProviderService {
     /**
      * Gathers album-cover URLs for a song from every provider that exposes artwork. Candidates are lightly
      * validated against the requested title/artist before being shown, so an unrelated top search result doesn't
-     * pollute the picker with random art. We also probe a few more result offsets (especially Spotify) so the
+     * pollute the picker with random art. We also look further down the result list so the
      * picker has more than just one or two options when several editions of the same track exist.
      */
     suspend fun getCoverCandidates(title: String, artist: String, filePath: String? = null, max: Int = 12): List<String> {
@@ -147,9 +148,8 @@ class LyricsProviderService {
             }
         }
 
-        runCatching { refreshSpotifyToken() }
         collect(Providers.APPLE, 0..5)
-        collect(Providers.SPOTIFY, 0..5)
+        collect(Providers.YOUTUBE_MUSIC, 0..1)
 
         val rescueQueries = coverQueries.map { listOfNotNull(it.artistName?.takeIf { a -> a.isNotBlank() }, it.songName?.takeIf { s -> s.isNotBlank() }).joinToString(" ") }
             .filter { it.isNotBlank() }
@@ -202,11 +202,8 @@ class LyricsProviderService {
     }
 
     /**
-     * Gets synced lyrics for an already-resolved [song] (the SongInfo returned by [getSongInfo], carrying the
-     * provider-specific lookup token) and returns them formatted as an LRC string. Stateless: the token comes
-     * from [song], not from shared fields, so concurrent lookups can't clobber each other.
-     * @param song The resolved SongInfo whose provider token (songLink/lrcLibID/neteaseID/qqPayload/appleID) is set.
-     * @return The synced lyrics as a string, or null.
+     * The timed lyrics of an already-found [song] (as returned by [getSongInfo], carrying the provider's token) as
+     * LRC, or null when [provider] has none for it. Text without usable times counts as none.
      */
     suspend fun getSyncedLyrics(
         song: SongInfo,
@@ -216,29 +213,27 @@ class LyricsProviderService {
         includeRomanizationNetEase: Boolean = false,
         multiPersonWordByWord: Boolean = false,
     ): String? {
-        return when (provider) {
-            Providers.SPOTIFY -> SpotifyLyricsAPI().getSyncedLyrics(song.songLink ?: "")
-            Providers.LRCLIB -> LRCLibAPI().getSyncedLyrics(song.lrcLibID ?: 0)
+        val lyrics = when (provider) {
+            Providers.LRCLIB -> song.lrcLibID?.let { LRCLibAPI().getSyncedLyrics(it) }
             Providers.DEEZER -> song.deezerID?.let { DeezerAPI().getSyncedLyrics(it) }
-            Providers.NETEASE -> NeteaseAPI().getSyncedLyrics(
-                song.neteaseID ?: 0L, includeTranslationNetEase, includeRomanizationNetEase
-            )
+            Providers.YOUTUBE_MUSIC -> song.youTubeID?.let { YouTubeMusicAPI().getLyrics(it)?.synced }
+            Providers.NETEASE -> song.neteaseID?.let {
+                NeteaseAPI().getSyncedLyrics(it, includeTranslationNetEase, includeRomanizationNetEase)
+            }
 
-            Providers.QQMUSIC -> QQMusicAPI().getSyncedLyrics(song.qqPayload ?: "", multiPersonWordByWord)
+            Providers.QQMUSIC -> song.qqPayload?.let { QQMusicAPI().getSyncedLyrics(it, multiPersonWordByWord) }
+            Providers.APPLE -> song.appleID?.let { appleAPI.getSyncedLyrics(it, multiPersonWordByWord) }
 
-            Providers.APPLE -> appleAPI.getSyncedLyrics(
-                song.appleID ?: 0L, multiPersonWordByWord
-            )
-
-            Providers.LYRICSPLUS -> LyricsPlusAPI().getSyncedLyrics(
+            Providers.LYRICSPLUS -> LyricsPlusAPI().find(
                 song.songName.orEmpty(), song.artistName.orEmpty(),
                 multiPersonWordByWord = multiPersonWordByWord,
-            )
+            )?.lrc
 
             Providers.BETTERLYRICS -> BetterLyricsAPI().getSyncedLyrics(
                 song.songName.orEmpty(), song.artistName.orEmpty(),
                 multiPersonWordByWord = multiPersonWordByWord,
             )
         }
+        return lyrics?.takeIf { LrcQuality.isTimed(it) }
     }
 }

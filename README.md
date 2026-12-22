@@ -31,8 +31,8 @@ SnapTube and YouTube rips with broken or missing tags, where other lyric apps gi
   `(Official Video)` or `(MP3_320K)`, and checks the song length so it doesn't grab the wrong version.
 - **One tap for the whole library.** Batch download goes through everything that still needs lyrics. You can
   leave it running in the background.
-- **Lots of sources, no setup.** Deezer, LRCLib, LyricsPlus, BetterLyrics, NetEase, Apple Music, Spotify and
-  QQ Music. No accounts or API keys. If one comes up empty, the next one is tried.
+- **Lots of sources, no setup.** Deezer, LRCLib, YouTube Music, LyricsPlus, BetterLyrics, Apple Music,
+  NetEase and QQ Music. No accounts or API keys. If one comes up empty, the next one is tried.
 - **Strong on non-English music.** Deezer is asked first and has licensed lyrics for a lot of Balkan and other
   music the usual sources don't.
 - **Live lyrics for what's playing.** A Now playing card shows lyrics for the song playing in YouTube,
@@ -64,7 +64,6 @@ Run the tests with `./gradlew :app:testDebugUnitTest`.
 ## Credits
 
 A fork of [SongSync](https://github.com/Lambada10/SongSync) by Lambada10 and contributors. Provider
-integrations are inspired by [syncedlyrics](https://github.com/moehmeni/syncedlyrics) and
-[spotify-lyrics-api](https://github.com/akashrchandran/spotify-lyrics-api).
+integrations are inspired by [syncedlyrics](https://github.com/moehmeni/syncedlyrics).
 
 Licensed under the [GNU GPL v3](LICENSE), like the original SongSync.

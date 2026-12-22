@@ -24,7 +24,7 @@ import pl.lambada.songsync.util.matching.QueryCandidate
 import pl.lambada.songsync.util.matching.TextMatch
 import pl.lambada.songsync.util.parseSyncedLrc
 import java.io.File
-import java.net.UnknownHostException
+import java.io.IOException
 
 /** What the live lyrics view shows for the current track. */
 sealed interface LiveLyrics {
@@ -107,8 +107,8 @@ class LiveLyricsViewModel(
                 if (provider == null) find(track, localPath) else findOn(provider, track)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: UnknownHostException) {
-                LiveLyrics.NoConnection
+            } catch (e: IOException) {
+                LiveLyrics.NoConnection // no source could be reached
             } catch (e: Exception) {
                 Log.w(TAG, "Live lyrics search failed for \"${track.title}\"", e)
                 LiveLyrics.NotFound(provider)

@@ -37,8 +37,8 @@ fun SharedTransitionScope.SuccessContent(
     directOffset: Boolean,
     offset: Int,
     onSetOffset: (Int) -> Unit,
-    onSaveLyrics: (String) -> Unit,
-    onEmbedLyrics: (String) -> Unit,
+    onSaveLyrics: (String) -> Boolean,
+    onEmbedLyrics: (String) -> Boolean,
     onCopyLyrics: (String) -> Unit,
     /** Saves the .lrc then opens the synced player to verify/correct timing. Null for non-local sources. */
     onAdjustTiming: ((String) -> Unit)? = null,

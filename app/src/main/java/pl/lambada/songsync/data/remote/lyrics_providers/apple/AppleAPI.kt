@@ -1,121 +1,96 @@
 package pl.lambada.songsync.data.remote.lyrics_providers.apple
 
 import io.ktor.client.request.get
-import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import pl.lambada.songsync.data.remote.PaxMusicHelper
 import pl.lambada.songsync.domain.model.SongInfo
-import pl.lambada.songsync.domain.model.lyrics_providers.others.AppleMusicSearchResponse
 import pl.lambada.songsync.util.EmptyQueryException
 import pl.lambada.songsync.util.networking.Ktor.client
 import pl.lambada.songsync.util.networking.Ktor.json
-import java.net.URLEncoder
+import pl.lambada.songsync.util.networking.RateLimitPause
+import java.io.IOException
 
+/**
+ * Apple Music: songs are found through the public iTunes Search API, lyrics come from Paxsenix by the same track
+ * id. (Apple's own catalogue API needs a developer token that its web player no longer ships in its scripts.)
+ */
 class AppleAPI {
-    private val lyricsBaseURL = "https://lyrics.paxsenix.org/"
-    private val apiBaseURL = "https://amp-api.music.apple.com/v1/catalog/us"
-    private val tokenManager = AppleTokenManager()
 
-    /**
-     * Searches for song information using the song name and artist name.
-     * @param query The SongInfo object with songName and artistName fields filled.
-     * @param offset The offset used for trying to find a better match or searching again.
-     * @return Search result as a SongInfo object.
-     */
+    @Serializable
+    private data class SearchResponse(val results: List<Track> = emptyList())
+
+    @Serializable
+    private data class Track(
+        val trackId: Long? = null,
+        val trackName: String? = null,
+        val artistName: String? = null,
+        val collectionName: String? = null,
+        val trackTimeMillis: Long? = null,
+        val artworkUrl100: String? = null,
+        val trackViewUrl: String? = null,
+    )
+
+    /** The [offset]-th song Apple Music finds for [query], or null when there are no more. */
     suspend fun getSongInfo(query: SongInfo, offset: Int = 0): SongInfo? {
-        val search = withContext(Dispatchers.IO) {
-            URLEncoder.encode(
-                "${query.songName} ${query.artistName}",
-                Charsets.UTF_8.toString()
-            )
-        }
+        val term = query.searchText()
+        if (term.isEmpty()) throw EmptyQueryException()
 
-        if (search.isBlank())
-            throw EmptyQueryException()
+        val track = search(term).getOrNull(offset) ?: return null
+        return SongInfo(
+            songName = track.trackName,
+            artistName = track.artistName,
+            songLink = track.trackViewUrl,
+            albumCoverLink = track.artworkUrl100,
+            appleID = track.trackId,
+            album = track.collectionName,
+            durationSec = track.trackTimeMillis?.let { it / 1000.0 },
+        )
+    }
 
-        return try {
-            val token = tokenManager.getToken()
-            
-            val response = client.get(
-                "$apiBaseURL/search?" +
-                "term=$search&" +
-                "types=songs&" +
-                "limit=25&" +
-                "l=en-US&" +
-                "platform=web&" +
-                "format[resources]=map&" +
-                "include[songs]=artists&" +
-                "extend=artistUrl"
-            ) {
-                header("Authorization", "Bearer $token")
-                header("Origin", "https://music.apple.com")
-                header("Referer", "https://music.apple.com/")
-                header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:95.0) Gecko/20100101 Firefox/95.0")
-                header("Accept", "application/json")
-                header("Accept-Language", "en-US,en;q=0.5")
-                header("x-apple-renewal", "true")
-            }
-
-            val responseBody = response.bodyAsText(Charsets.UTF_8)
-
-            if (response.status.value !in 200..299) {
-                // Token might be expired, clear it and retry once
-                if (response.status.value == 401) {
-                    tokenManager.clearToken()
-                }
-                return null
-            }
-
-            val searchResponse = try {
-                json.decodeFromString<AppleMusicSearchResponse>(responseBody)
-            } catch (e: Exception) {
-                return null
-            }
-
-            val songs = searchResponse.results.songs?.data ?: return null
-            
-            if (offset >= songs.size)
-                return null
-
-            val songId = songs[offset].id
-            val songDetail = searchResponse.resources?.songs?.get(songId) ?: return null
-            val attributes = songDetail.attributes
-
-            val artworkUrl = attributes.artwork.url
-                .replace("{w}", "100")
-                .replace("{h}", "100")
-                .replace("{f}", "png")
-
-            SongInfo(
-                songName = attributes.name,
-                artistName = attributes.artistName,
-                songLink = attributes.url,
-                albumCoverLink = artworkUrl,
-                appleID = songId.toLongOrNull() ?: return null
-            )
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
+    /** The song's lyrics as LRC, or null when Apple has no timed lyrics for it. */
+    suspend fun getSyncedLyrics(id: Long, multiPersonWordByWord: Boolean): String? {
+        val response = client.get("https://lyrics.paxsenix.org/apple-music/lyrics") { parameter("id", id) }
+        if (response.status.value == 503) throw IOException("Apple Music lyrics are busy (HTTP 503)")
+        val body = response.bodyAsText(Charsets.UTF_8)
+        if (response.status.value !in 200..299 || body.isBlank()) return null
+        return PaxMusicHelper().formatWordByWordLyrics(body, multiPersonWordByWord)
     }
 
     /**
-     * Gets synced lyrics using the song ID and returns them as a string formatted as an LRC file.
-     * @param id The ID of the song from search results.
-     * @param multiPersonWordByWord Flag to format lyrics for multiple persons word by word.
-     * @return The synced lyrics as a string.
+     * One call per search term: the hits are kept, so stepping through the offsets of a term costs nothing extra.
+     * Apple allows about twenty searches a minute; once it refuses, searches pause instead of piling on.
      */
-    suspend fun getSyncedLyrics(id: Long, multiPersonWordByWord: Boolean): String? {
-        val response = client.get(
-            lyricsBaseURL + "apple-music/lyrics?id=$id"
-        )
-        val responseBody = response.bodyAsText(Charsets.UTF_8)
+    private suspend fun search(term: String): List<Track> = searchLock.withLock {
+        recentSearches[term]?.let { return it }
+        pause.check()
 
-        if (response.status.value !in 200..299 || responseBody.isEmpty())
-            return null
+        val response = client.get("https://itunes.apple.com/search") {
+            parameter("term", term)
+            parameter("media", "music")
+            parameter("entity", "song")
+            parameter("country", "us")
+            parameter("limit", SEARCH_LIMIT)
+        }
+        if (response.status.value == 403 || response.status.value == 429) pause.begin()
+        if (response.status.value !in 200..299) throw IOException("iTunes search failed: HTTP ${response.status.value}")
 
-        return PaxMusicHelper().formatWordByWordLyrics(responseBody, multiPersonWordByWord)
+        json.decodeFromString<SearchResponse>(response.bodyAsText(Charsets.UTF_8)).results
+            .filter { it.trackId != null && !it.trackName.isNullOrBlank() }
+            .also { recentSearches[term] = it }
+    }
+
+    private companion object {
+        const val SEARCH_LIMIT = 10
+
+        // Shared: the service and the matcher each make their own instance, but the limit is per device.
+        val searchLock = Mutex()
+        val pause = RateLimitPause("Apple Music")
+        val recentSearches = object : LinkedHashMap<String, List<Track>>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Track>>) = size > 32
+        }
     }
 }

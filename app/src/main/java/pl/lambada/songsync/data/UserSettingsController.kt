@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import pl.lambada.songsync.data.remote.lyrics_providers.LyricsFormat
 import pl.lambada.songsync.domain.model.LyricsSaveMode
 import pl.lambada.songsync.domain.model.SortOrders
 import pl.lambada.songsync.domain.model.SortValues
@@ -127,8 +128,12 @@ class UserSettingsController(private val dataStore: DataStore<Preferences>) {
     var includeRomanization by mutableStateOf(prefs[includeRomanizationKey] ?: false)
         private set
 
-    var multiPersonWordByWord by mutableStateOf(prefs[multiPersonWordByWordKey] ?: true)
+    var multiPersonWordByWord by mutableStateOf(prefs[multiPersonWordByWordKey] ?: false)
         private set
+
+    /** The extras to ask providers for, whichever search is running. */
+    val lyricsFormat: LyricsFormat
+        get() = LyricsFormat(includeTranslation, includeRomanization, multiPersonWordByWord)
 
     var pureBlack by mutableStateOf(prefs[pureBlackKey] ?: true)
         private set

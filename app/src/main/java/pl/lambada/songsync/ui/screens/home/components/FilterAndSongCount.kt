@@ -43,7 +43,7 @@ fun FilterAndSongCount(
         IconButton(onClick = onFilterClick) {
             Icon(
                 Icons.Outlined.FilterAlt,
-                contentDescription = stringResource(R.string.search),
+                contentDescription = stringResource(R.string.filters),
             )
         }
 

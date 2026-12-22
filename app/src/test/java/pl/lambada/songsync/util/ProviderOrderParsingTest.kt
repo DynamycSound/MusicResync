@@ -34,22 +34,22 @@ class ProviderOrderParsingTest {
 
     @Test
     fun `a missing provider goes in after its default predecessor`() {
-        // LYRICSPLUS follows LRCLIB in the default order, so it lands right behind the user's LRCLIB.
+        // YOUTUBE_MUSIC follows LRCLIB in the default order, so it lands right behind the user's LRCLIB.
         val parsed = parseProviderOrder("QQMUSIC,LRCLIB,DEEZER")
-        assertEquals(Providers.LYRICSPLUS, parsed[parsed.indexOf(Providers.LRCLIB) + 1])
+        assertEquals(Providers.YOUTUBE_MUSIC, parsed[parsed.indexOf(Providers.LRCLIB) + 1])
         assertEquals(Providers.QQMUSIC, parsed[0])
     }
 
     @Test
     fun `unknown names are dropped`() {
-        val parsed = parseProviderOrder("MUSIXMATCH,LRCLIB,GARBAGE")
+        val parsed = parseProviderOrder("MUSIXMATCH,SPOTIFY,LRCLIB,GARBAGE")
         assertEquals(Providers.entries.size, parsed.size)
         assertEquals(parsed.size, parsed.distinct().size)
     }
 
     @Test
     fun `disabled providers parse and ignore junk`() {
-        assertEquals(setOf(Providers.SPOTIFY, Providers.QQMUSIC), parseDisabledProviders("SPOTIFY,QQMUSIC,NOPE"))
+        assertEquals(setOf(Providers.APPLE, Providers.QQMUSIC), parseDisabledProviders("APPLE,QQMUSIC,NOPE"))
         assertTrue(parseDisabledProviders("").isEmpty())
     }
 }

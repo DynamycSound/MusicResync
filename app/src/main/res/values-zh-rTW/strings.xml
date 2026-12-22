@@ -31,7 +31,6 @@
     <string name="what_is_songsync">MusicResync這個應用程式可讓您下載本地音樂的同步歌詞（.lrc 檔案）。</string>
     <string name="app_version">應用程式版本：%1$s</string>
     <string name="about_songsync">關於MusicResync</string>
-    <string name="how_we_get_lyrics">MusicResync 使用 SpotifyLyrics API 取得歌曲的歌詞。 您可以在 SpotifyLyrics API 的 GitHub 頁面上找到有關 SpotifyLyrics API 的更多資訊。</string>
     <string name="view_on_github">在Github上查看</string>
     <string name="we_are_open_source">MusicResync是開源項目。你可以在Github上找到源代碼。</string>
     <string name="contributors">貢獻者</string>
@@ -65,11 +64,8 @@
     <string name="filters">過濾器</string>
     <string name="ignore_folders">忽略的資料夾</string>
     <string name="save">保存</string>
-    <string name="spotify_client_id">Spotify 客戶端 ID</string>
-    <string name="way_to_get_token">獲取 Spotify token的方式</string>
     <string name="cant_be_empty">欄位不能為空</string>
     <string name="default_keys">預設API憑證</string>
-    <string name="web_player_keys">網頁播放器API</string>
     <string name="custom_keys">自訂 API 憑證</string>
     <string name="theme">主題</string>
     <string name="pure_black_theme">純黑主題</string>
@@ -102,7 +98,6 @@
     <string name="date_added">創建時間</string>
     <string name="date_modified">修改時間</string>
     <string name="error">錯誤</string>
-    <string name="spotify_api_rate_limit_reached">已達到Spotify API速率限制</string>
     <string name="save_lrc_file">儲存 .lrc 檔案</string>
     <string name="no_results">沒有結果</string>
     <string name="extra_what_is_songsync">您還可以搜尋特定歌曲以獲取其歌詞（並將其保存到下載）。</string>
@@ -114,7 +109,6 @@
     <string name="pure_black_theme_summary">啟用深色模式時使用純黑色主題</string>
     <string name="changelog">變更內容:\n\n%1$s</string>
     <string name="no_lyrics_only">僅顯示沒有歌詞的歌曲</string>
-    <string name="change_api_strategy">您也可以在設定中嘗試其他方式連線到 Spotify 網路。</string>
     <string name="sd_card_path_set_successfully">SD卡路徑設定成功!</string>
     <string name="provider_summary">請選擇下面的歌詞提供者</string>
     <string name="artist">藝術家</string>
@@ -132,13 +126,11 @@
     <string name="downloading_lyrics">正在下載歌詞</string>
     <string name="song">曲目: %1$s</string>
     <string name="progress">進度: %1$d/%2$d (%3$d%%)</string>
-    <string name="spotify_for_developers">面相開發者的Spotify</string>
     <plurals name="this_will_download_lyrics_for_all_songs">
         <item quantity="other">這將下載 %1$d 首歌曲的歌詞。已經存在的歌詞將會被新的歌詞覆蓋。這可能不如一一下載歌詞準確。確定要繼續嗎?</item>
     </plurals>
     <string name="credentials_saved">已保存的證書</string>
     <string name="invalid_credentials">無效的證書</string>
-    <string name="spotify_client_secret">Spotify客戶端Secret</string>
     <string name="disable_marquee">禁用選取框文本</string>
     <string name="offset_mode">偏移模式</string>
     <string name="offset_mode_summary">直接修改歌詞時間戳而不是使用偏移LRC標籤</string>

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,6 +21,7 @@ import pl.lambada.songsync.data.remote.lyrics_providers.SmartLyricsMatcher
 import pl.lambada.songsync.data.remote.lyrics_providers.artistGuessesFor
 import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.ui.LocalSong
+import pl.lambada.songsync.util.networking.runSuspendCatching
 import pl.lambada.songsync.util.Providers
 import pl.lambada.songsync.util.cache.SongCache
 import pl.lambada.songsync.util.cache.SongCacheEntry
@@ -42,7 +44,7 @@ import pl.lambada.songsync.util.isLegacyFileAccessRequired
 import pl.lambada.songsync.util.newLyricsFilePath
 import pl.lambada.songsync.util.saveToExternalPath
 import pl.lambada.songsync.util.showToast
-import java.net.UnknownHostException
+import java.io.IOException
 
 /**
  * ViewModel class for the main functionality of the app.
@@ -90,19 +92,6 @@ class LyricsFetchViewModel(
                 chosenProvider = chosen?.displayName ?: prev.chosenProvider,
                 failedProviders = failed.map { it.displayName },
             )
-        )
-    }
-
-    private suspend fun getSyncedLyrics(title: String, artist: String): String? {
-        // Resolve then fetch from the same SongInfo so the provider token never comes from shared state.
-        val provider = userSettingsController.selectedProvider
-        val info = lyricsProviderService.getSongInfo(SongInfo(title, artist), provider = provider) ?: return null
-        return lyricsProviderService.getSyncedLyrics(
-            info,
-            provider,
-            userSettingsController.includeTranslation,
-            userSettingsController.includeRomanization,
-            userSettingsController.multiPersonWordByWord,
         )
     }
 
@@ -157,7 +146,8 @@ class LyricsFetchViewModel(
 
                 // Fast mode (Settings): race only the top providers with a short budget instead of the full chain.
                 val fastMode = userSettingsController.singleFastMode
-                val config = if (fastMode) MatchConfig.fast(order) else MatchConfig(providerOrder = order)
+                val config = (if (fastMode) MatchConfig.fast(order) else MatchConfig(providerOrder = order))
+                    .copy(format = userSettingsController.lyricsFormat)
 
                 // Track which providers the search actually reached. All providers now run in parallel, but the
                 // auto-accept early stop can still cancel slower ones mid-flight — those are genuinely UNTRIED,
@@ -170,19 +160,13 @@ class LyricsFetchViewModel(
                 )
                 searchStatus = null
 
-                // Fall through every acceptable hit until one actually returns synced lyrics (a provider can
-                // match the metadata yet have no synced body -- the old code gave up at the first such hit).
                 val ranked = hits.filter { it.tier != MatchTier.REJECT }
-                var chosen: ScoredHit? = null
-                var lyrics: String? = null
-                for (hit in ranked) {
-                    val l = runCatching { matcher.fetchLyrics(hit) }.getOrNull()
-                    if (!l.isNullOrBlank()) { chosen = hit; lyrics = l; break }
-                }
+                val chosen = ranked.firstOrNull()
+                val lyrics = chosen?.lyrics
 
                 // Providers that produced a believable synced hit — even non-winning ones "found lyrics"; only
                 // painting them with a red X (as before) claimed they had nothing when they were simply outranked.
-                val providersWithSynced = ranked.filter { it.result.hasSyncedLyrics }.map { it.provider }.toSet()
+                val providersWithSynced = ranked.map { it.provider }.toSet()
 
                 // Record per-provider probe outcomes for the cloud-icon dropdown: whoever had a believable synced
                 // hit is HAS_SYNCED, providers we actually reached but that had nothing are NONE, and everything
@@ -212,7 +196,7 @@ class LyricsFetchViewModel(
                 // name. This path is only allowed to succeed when the rescue still clears the scorer-based gates;
                 // otherwise we fail honestly instead of silently substituting a different song. A matching local
                 // album thumbnail adds (never subtracts) confidence to a rescue candidate.
-                val lr = runCatching {
+                val lr = runSuspendCatching {
                     matcher.lastResort(
                         local, candidates, config,
                         coverBonus = CoverArtCompare.bonusFor(context, cachePath),
@@ -230,7 +214,7 @@ class LyricsFetchViewModel(
                 // No synced lyrics anywhere -> offer plain (LRCLib first, then the last-resort's plain body)
                 // instead of erroring. Only providers we actually reached are remembered as failed.
                 rememberProviders(null, attempted.toList())
-                val plain = runCatching { matcher.fetchPlainLyrics(local, candidates, config) }.getOrNull()
+                val plain = runSuspendCatching { matcher.fetchPlainLyrics(local, candidates, config) }.getOrNull()
                 val plainLyrics = plain?.plainLyrics ?: lr?.takeUnless { it.synced }?.lyrics
                 queryState = QueryStatus.SyncedNotFound(
                     song = SongInfo(
@@ -239,7 +223,9 @@ class LyricsFetchViewModel(
                     ),
                     plainLyrics = plainLyrics,
                 )
-            } catch (e: UnknownHostException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
                 searchStatus = null
                 queryState = QueryStatus.NoConnection
             } catch (e: Exception) {
@@ -259,14 +245,10 @@ class LyricsFetchViewModel(
                 val candidates = FilenameParser.candidates(querySongName, queryArtistName, source?.filePath)
                     .ifEmpty { listOf(QueryCandidate(querySongName, queryArtistName ?: "", MatchStrategy.TAGS)) }
 
-                val hits = matcher.search(local, candidates, MatchConfig(providerOrder = listOf(provider)))
+                val hits = matcher.search(local, candidates, MatchConfig(providerOrder = listOf(provider), format = userSettingsController.lyricsFormat))
                 val ranked = hits.filter { it.tier != MatchTier.REJECT }
-                var chosen: ScoredHit? = null
-                var lyrics: String? = null
-                for (hit in ranked) {
-                    val l = runCatching { matcher.fetchLyrics(hit) }.getOrNull()
-                    if (!l.isNullOrBlank()) { chosen = hit; lyrics = l; break }
-                }
+                val chosen = ranked.firstOrNull()
+                val lyrics = chosen?.lyrics
 
                 if (lyrics != null && chosen != null) {
                     providerProbes[provider] = ProviderProbe.HAS_SYNCED
@@ -280,6 +262,8 @@ class LyricsFetchViewModel(
                 } else {
                     providerProbes[provider] = ProviderProbe.NONE
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 providerProbes[provider] = ProviderProbe.NONE
             }
@@ -302,7 +286,7 @@ class LyricsFetchViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val has = runCatching {
                 val fd = getFileDescriptorFromPath(context, path, "r") ?: return@runCatching false
-                TagLib.getFrontCover(fd.dup().detachFd()) != null
+                fd.use { TagLib.getFrontCover(it.dup().detachFd()) != null }
             }.getOrDefault(false)
             withContext(Dispatchers.Main) { localHasCover = has }
         }
@@ -339,39 +323,46 @@ class LyricsFetchViewModel(
         generateLrcContent(song, lyrics, context.getString(R.string.generated_using), lrcOffset, userSettingsController.directlyModifyTimestamps)
 
     /** Saves plain (unsynced) lyrics chosen from the "no synced lyrics" prompt where the "Save lyrics as" setting
-     *  says (a .lrc file, inside the song, or both), and records the song as UNSYNCED. */
-    fun acceptPlainLyrics(plainLyrics: String, song: SongInfo, context: Context) {
+     *  says (a .lrc file, inside the song, or both), and records the song as UNSYNCED. Returns whether they were saved. */
+    fun acceptPlainLyrics(plainLyrics: String, song: SongInfo, context: Context): Boolean {
         val path = cachePath
         val mode = userSettingsController.lyricsSaveMode
-        if (mode.writesLrc) saveLyricsToFile(plainLyrics, song, path, context, context.getString(R.string.generated_using))
+        val written = mode.writesLrc && saveLyricsToFile(plainLyrics, song, path, context, context.getString(R.string.generated_using))
         val embedded = mode.embeds && embedLyrics(plainLyrics, path, context, song)
-        if (!mode.writesLrc && !embedded) return
+        if (!written && !embedded) return false
         path?.let { p ->
             SongCache.update(p) { prev -> (prev ?: SongCacheEntry(LyricState.UNSYNCED)).copy(state = LyricState.UNSYNCED) }
         }
         hasPersistedLyricsChange = true
+        return true
     }
 
+    /** Writes the .lrc next to the song. Returns whether it worked (a toast tells the user either way). */
     fun saveLyricsToFile(
         lyrics: String,
         song: SongInfo,
         filePath: String?,
         context: Context,
         generatedUsingString: String
-    ) {
+    ): Boolean {
         val lrcContent = generateLrcContent(song, lyrics, generatedUsingString, lrcOffset, userSettingsController.directlyModifyTimestamps)
         val file = newLyricsFilePath(filePath, song)
 
-        if (!isLegacyFileAccessRequired(filePath)) {
-            file.writeText(lrcContent)
-        } else {
-            saveToExternalPath(
-                context = context,
-                sourceFilePath = filePath,
-                lrc = lrcContent,
-                fileName = file.name,
-                newLyricsFilePath = userSettingsController.sdCardPath
-            )
+        try {
+            if (!isLegacyFileAccessRequired(filePath)) {
+                file.writeText(lrcContent)
+            } else {
+                saveToExternalPath(
+                    context = context,
+                    sourceFilePath = filePath,
+                    lrc = lrcContent,
+                    fileName = file.name,
+                    newLyricsFilePath = userSettingsController.sdCardPath
+                )
+            }
+        } catch (e: Exception) { // no permission, full storage, no SD card folder chosen...
+            showToast(context, R.string.save_failed, e.message ?: context.getString(R.string.error))
+            return false
         }
 
         // Remember this song now has (synced) lyrics so Home shows a green note on return. acceptPlainLyrics
@@ -382,23 +373,7 @@ class LyricsFetchViewModel(
         hasPersistedLyricsChange = true
 
         showToast(context, R.string.file_saved_to, file.absolutePath)
-    }
-
-    private fun loadLyrics(title: String, artist: String) {
-        viewModelScope.launch {
-            lyricsFetchState = LyricsFetchState.Pending
-
-            try {
-                val lyrics = getSyncedLyrics(
-                    title,
-                    artist
-                ) ?: throw NullPointerException("Lyrics result is null")
-
-                lyricsFetchState = LyricsFetchState.Success(lyrics)
-            } catch (e: Exception) {
-                lyricsFetchState = LyricsFetchState.Failed(e)
-            }
-        }
+        return true
     }
 
     /** Embeds the lyrics in the audio file's tags. Returns whether it worked (a toast tells the user either way). */

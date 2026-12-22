@@ -163,7 +163,10 @@ fun Navigator(
                     sourceProviders = (userSettingsController.enabledProviderOrder + userSettingsController.selectedProvider).distinct(),
                     onFindLyrics = { provider, durationMs ->
                         val (local, candidates) = LyricsLookup.librarySong(args.songName, args.artists, args.filePath, durationMs)
-                        val lookup = LyricsLookup(SmartLyricsMatcher(providerService = lyricsProviderService))
+                        val lookup = LyricsLookup(
+                            SmartLyricsMatcher(providerService = lyricsProviderService),
+                            userSettingsController.lyricsFormat,
+                        )
                         if (provider != null) lookup.on(provider, local, candidates)
                         else lookup.best(local, candidates, listOf(userSettingsController.selectedProvider) + userSettingsController.enabledProviderOrder)
                     },

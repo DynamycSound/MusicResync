@@ -32,7 +32,7 @@ fun FailedDialogue(
             when (exception) {
                 is NoTrackFoundException -> Text(stringResource(R.string.no_results))
                 is EmptyQueryException -> Text(stringResource(R.string.invalid_query))
-                else -> Text(exception.toString())
+                else -> Text(stringResource(R.string.search_failed))
             }
         }
     )

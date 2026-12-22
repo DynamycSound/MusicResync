@@ -36,7 +36,7 @@ class QQMusicAPI {
      * @return Search result as a SongInfo object.
      */
     suspend fun getSongInfo(query: SongInfo, offset: Int = 0): SongInfo? {
-        val search = "${query.songName} ${query.artistName}"
+        val search = query.searchText()
 
         if (search.isBlank())
             throw EmptyQueryException()
@@ -77,7 +77,9 @@ class QQMusicAPI {
                     id = song.id,
                     title = song.title
                 )
-            )
+            ),
+            album = song.album.name,
+            durationSec = song.interval?.toDouble(),
         )
     }
 
@@ -91,6 +93,7 @@ class QQMusicAPI {
             setBody(payload)
         }
         val responseBody = response.bodyAsText(Charsets.UTF_8)
+        if (response.status.value !in 200..299 || responseBody.isBlank()) return null
 
         return PaxMusicHelper().formatWordByWordLyrics(responseBody, multiPersonWordByWord)
     }

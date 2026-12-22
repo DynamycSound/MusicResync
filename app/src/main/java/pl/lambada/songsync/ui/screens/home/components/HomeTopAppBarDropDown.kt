@@ -33,7 +33,7 @@ fun HomeTopAppBarDropDown(
     IconButton(onClick = { expanded = true }) {
         Icon(
             imageVector = Icons.Default.MoreVert,
-            contentDescription = "More"
+            contentDescription = stringResource(R.string.more_options)
         )
     }
     AnimatedDropdownMenu(

@@ -35,7 +35,6 @@ import pl.lambada.songsync.ui.screens.settings.components.PureBlackThemeSwitch
 import pl.lambada.songsync.ui.screens.settings.components.RomanizationSwitch
 import pl.lambada.songsync.ui.screens.settings.components.SdCardPathSetting
 import pl.lambada.songsync.ui.screens.settings.components.ShowPathSwitch
-import pl.lambada.songsync.ui.screens.settings.components.SpotifySecretsStatus
 import pl.lambada.songsync.ui.screens.settings.components.UpdateAvailableDialog
 import pl.lambada.songsync.util.ext.getVersion
 
@@ -121,7 +120,6 @@ fun SettingsScreen(
                     onToggle = { userSettingsController.updateDirectlyModifyTimestamps(it) }
                 )
             }
-            item { SpotifySecretsStatus() }
 
             item { SettingsHeadLabel(label = stringResource(id = R.string.provider_order)) }
             item {

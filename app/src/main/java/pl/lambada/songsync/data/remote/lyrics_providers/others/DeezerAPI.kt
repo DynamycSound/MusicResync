@@ -23,6 +23,7 @@ import kotlinx.serialization.json.putJsonObject
 import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.util.networking.Ktor.client
 import pl.lambada.songsync.util.networking.Ktor.json
+import java.io.IOException
 
 /**
  * Deezer: its public search (title, artist, length) plus the synced lyrics its web player shows, which it serves
@@ -55,26 +56,26 @@ class DeezerAPI {
     @Serializable
     private data class AnonymousLogin(val jwt: String? = null)
 
-    /** Up to [limit] tracks for a free-text [query]. Empty on any failure. */
+    /** Up to [limit] tracks for a free-text [query]. Throws when the service fails, so the caller can retry. */
     suspend fun searchCandidates(query: String, limit: Int = 8): List<Track> {
         if (query.isBlank()) return emptyList()
-        return runCatching {
-            val response = client.get("$API/search") {
-                parameter("q", query)
-                parameter("limit", limit)
-            }
-            if (response.status.value !in 200..299) return@runCatching emptyList()
-            json.decodeFromString<SearchResponse>(response.bodyAsText(Charsets.UTF_8)).data.map {
-                Track(it.id, it.title, it.artist?.name.orEmpty(), it.album?.title, it.duration?.toDouble())
-            }
-        }.getOrDefault(emptyList())
+        val response = client.get("$API/search") {
+            parameter("q", query)
+            parameter("limit", limit)
+        }
+        if (response.status.value !in 200..299) throw IOException("Deezer answered ${response.status.value}")
+        return json.decodeFromString<SearchResponse>(response.bodyAsText(Charsets.UTF_8)).data.map {
+            Track(it.id, it.title, it.artist?.name.orEmpty(), it.album?.title, it.duration?.toDouble())
+        }
     }
 
     /** The [offset]-th search hit for a manual search, as a [SongInfo] carrying its Deezer id. */
     suspend fun getSongInfo(query: SongInfo, offset: Int = 0): SongInfo? {
-        val search = listOfNotNull(query.songName, query.artistName).joinToString(" ").trim()
+        val search = query.searchText()
         val track = searchCandidates(search, limit = offset + 1).getOrNull(offset) ?: return null
-        return SongInfo(songName = track.title, artistName = track.artist, deezerID = track.id)
+        return SongInfo(
+            songName = track.title, artistName = track.artist, deezerID = track.id,
+            album = track.album, durationSec = track.durationSec)
     }
 
     /** The track's lyrics as LRC, or null when Deezer has no timed lyrics for it. */

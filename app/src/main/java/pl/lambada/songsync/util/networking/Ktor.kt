@@ -11,7 +11,7 @@ object Ktor {
     val client = HttpClient(CIO.create {
         requestTimeout = 12_000
     }) {
-        // Bound every request so a slow/down provider (e.g. Spotify) can't make the search hang forever -- it
+        // Bound every request so a slow/down provider can't make the search hang forever -- it
         // fails fast, the retry/backoff handles transient blips, and the matcher moves on. A healthy lyrics
         // provider answers well under these bounds; tighter limits are what keeps the worst case short (#9).
         install(HttpTimeout) {

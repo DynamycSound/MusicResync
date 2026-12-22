@@ -11,12 +11,30 @@ data class LyricsPlusResponse(
     val type: String? = null,
     val metadata: LyricsPlusMetadata? = null,
     val lyrics: List<LyricsPlusLine>? = null,
+    val processingTime: LyricsPlusProcessing? = null,
 )
 
 @Serializable
 data class LyricsPlusMetadata(
     val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
     val language: String? = null,
+)
+
+@Serializable
+data class LyricsPlusProcessing(val selectedSongMetadata: LyricsPlusSong? = null)
+
+/** The song the service actually picked, which isn't always the one asked for. */
+@Serializable
+data class LyricsPlusSong(
+    /** The catalogue the lyrics came from ("QQ Music", "lrc.red"…). */
+    val source: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    /** Length in seconds. */
+    val duration: Double? = null,
 )
 
 @Serializable

@@ -27,7 +27,7 @@ import pl.lambada.songsync.util.matching.ProviderResult
  */
 class WrongSingerVetoTest {
 
-    private val someLrc = "[00:01.00] la la la"
+    private val someLrc = "[00:10.00] la la la\n[01:20.00] la la\n[02:50.00] la"
 
     private fun conf(durationMatched: Boolean) = ConfidenceBreakdown(
         score = 0.9, title = 1.0, artist = 0.0, duration = 0.5, album = 0.0,

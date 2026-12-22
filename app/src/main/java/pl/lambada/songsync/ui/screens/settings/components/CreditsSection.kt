@@ -27,8 +27,6 @@ import pl.lambada.songsync.ui.components.SettingsHeadLabel
 fun CreditsSection(uriHandler: UriHandler) {
     Column{
         val credits = mapOf(
-            stringResource(R.string.spotify_api) to "https://developer.spotify.com/documentation/web-api",
-            stringResource(R.string.spotifylyrics_api) to "https://github.com/akashrchandran/spotify-lyrics-api",
             stringResource(R.string.syncedlyrics_py) to "https://github.com/0x7d4/syncedlyrics",
             stringResource(R.string.statusbar_lyrics_ext) to "https://github.com/cjybyjk/StatusBarLyricExt"
         )

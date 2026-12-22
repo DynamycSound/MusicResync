@@ -128,11 +128,20 @@ object TextMatch {
         if (s.none { it in 'Ѐ'..'ӿ' }) s
         else buildString { for (c in s) append(cyrillicMap[c] ?: c.toString()) }
 
+    /** Latin letters that carry no separable accent, so the accent strip below would drop them altogether. */
+    private val solidLetters = mapOf(
+        'đ' to "dj", 'ð' to "d", 'ł' to "l", 'ø' to "o", 'ı' to "i", 'ß' to "ss", 'æ' to "ae", 'œ' to "oe", 'þ' to "th",
+    )
+
+    private fun foldSolidLetters(s: String): String =
+        if (s.none { it in solidLetters }) s
+        else buildString { for (c in s) append(solidLetters[c] ?: c.toString()) }
+
     /** Aggressive normalization used only for *comparison* (not for display or queries). */
     fun normalizeForCompare(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         var s = raw.lowercase(Locale.ROOT)
-        s = transliterateCyrillic(s)
+        s = foldSolidLetters(transliterateCyrillic(s))
         s = noiseBrackets.replace(s, " ")
         s = s.replace('_', ' ')
         s = featRegex.replace(s, " ")

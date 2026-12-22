@@ -334,7 +334,7 @@ fun HomeScreenLoaded(
                 }
             }
 
-            item {
+            stickyHeader(key = "tabs") {
                 LyricsTabRow(
                     selected = viewModel.selectedTab,
                     countFor = viewModel::countFor,
@@ -355,12 +355,7 @@ fun HomeScreenLoaded(
                         viewModel.selectSong(song, newValue)
                     },
                     onNavigateToSongRequest = {
-                        val hasLyrics = viewModel.lyricStateFor(song).let {
-                            it == pl.lambada.songsync.util.matching.LyricState.HAS_LYRICS ||
-                            it == pl.lambada.songsync.util.matching.LyricState.SYNCED ||
-                            it == pl.lambada.songsync.util.matching.LyricState.REVIEW
-                        }
-                        if (hasLyrics) {
+                        if (viewModel.lyricStateFor(song) in pl.lambada.songsync.nowplaying.lyricStatesWithLyrics) {
                             // Has lyrics already -> open the synced-lyrics player to view/tune offset, not re-fetch.
                             navController.navigate(
                                 pl.lambada.songsync.ui.PlayerScreen(
@@ -387,21 +382,6 @@ fun HomeScreenLoaded(
                     showPath = viewModel.userSettingsController.showPath,
                     lyricState = viewModel.lyricStateFor(song),
                     confidencePercent = viewModel.songMatchStatus[song.filePath]?.confidencePercent,
-                    onPlay = if (viewModel.lyricStateFor(song).let {
-                            it == pl.lambada.songsync.util.matching.LyricState.HAS_LYRICS ||
-                            it == pl.lambada.songsync.util.matching.LyricState.SYNCED ||
-                            it == pl.lambada.songsync.util.matching.LyricState.REVIEW
-                        }) {
-                        {
-                            navController.navigate(
-                                pl.lambada.songsync.ui.PlayerScreen(
-                                    filePath = song.filePath,
-                                    songName = song.title ?: "",
-                                    artists = song.artist ?: ""
-                                )
-                            )
-                        }
-                    } else null,
                 )
             }
 

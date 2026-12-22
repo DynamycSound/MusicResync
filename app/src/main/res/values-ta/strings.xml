@@ -25,7 +25,6 @@
     <string name="download_complete">முழுமையான பதிவிறக்கம்</string>
     <string name="success">வெற்றி: %1$d</string>
     <string name="failed">தோல்வியுற்றது: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">Spotify பநிஇ விகித வரம்பு எட்டப்பட்டது</string>
     <string name="please_try_again_later">தயவுசெய்து பின்னர் மீண்டும் முயற்சிக்கவும்</string>
     <string name="save_lrc_file">.Lrc கோப்பைச் சேமிக்கவும்</string>
     <string name="no_results">முடிவுகள் இல்லை</string>
@@ -34,9 +33,7 @@
     <string name="what_is_songsync">உங்கள் உள்ளக இசை நூலகத்திற்கான ஒத்திசைக்கப்பட்ட பாடல் (.lrc கோப்புகள்) பதிவிறக்கம் செய்ய உங்களை அனுமதிக்கும் ஒரு பயன்பாடு Sostingync ஆகும்.</string>
     <string name="extra_what_is_songsync">குறிப்பிட்ட பாடல்களின் பாடல்களைப் பெற நீங்கள் தேடலாம் (மேலும் அவற்றை பதிவிறக்கங்களில் சேமிக்கவும்).</string>
     <string name="app_version">பயன்பாட்டு பதிப்பு: %1$s</string>
-    <string name="spotify_for_developers">டெவலப்பர்களுக்கான Spotify</string>
     <string name="about_songsync">பாடல்கள் பற்றி</string>
-    <string name="how_we_get_lyrics">பாடல்களுக்கான வரிகள் பெற Spotifielyrics பநிஇ ஐப் பயன்படுத்துகிறது. SpotifyLirics பநிஇ பற்றிய கூடுதல் தகவல்களை அவர்களின் அறிவிலிமையம் பக்கத்தில் காணலாம்.</string>
     <string name="view_on_github">கிட்அப்பில் காண்க</string>
     <string name="we_are_open_source">பாடல்கள் ஒரு திறந்த மூல திட்டம். நீங்கள் கிதுபில் மூலக் குறியீட்டைக் காணலாம்.</string>
     <string name="contributors">பங்களிப்பாளர்கள்</string>
@@ -77,14 +74,9 @@
     <string name="save">சேமி</string>
     <string name="credentials_saved">நற்சான்றிதழ்கள் சேமிக்கப்பட்டன</string>
     <string name="invalid_credentials">தவறான நற்சான்றிதழ்கள்</string>
-    <string name="spotify_client_secret">Spotify கிளையன்ட் மறைபொருள்</string>
-    <string name="spotify_client_id">Spotify கிளையன்ட் ஐடி</string>
-    <string name="way_to_get_token">Spotify கிள்ளாக்கைப் பெறுவதற்கான வழி</string>
     <string name="cant_be_empty">புலங்கள் காலியாக இருக்க முடியாது</string>
     <string name="default_keys">இயல்புநிலை பநிஇ நற்சான்றிதழ்கள்</string>
-    <string name="web_player_keys">வெப் பிளேயர் பநிஇ</string>
     <string name="custom_keys">தனிப்பயன் பநிஇ நற்சான்றிதழ்கள்</string>
-    <string name="change_api_strategy">அமைப்புகளில் Spotify நெட்வொர்க்குடன் இணைக்க மாற்று வழிகளையும் முயற்சி செய்யலாம்.</string>
     <string name="theme">கருப்பொருள்</string>
     <string name="pure_black_theme">தூய கருப்பு கருப்பொருள்</string>
     <string name="restart_the_app">மாற்றங்கள் நடைமுறைக்கு வர பயன்பாட்டை மறுதொடக்கம் செய்யுங்கள்</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -11,10 +12,12 @@ import kotlinx.coroutines.launch
 import pl.lambada.songsync.R
 import pl.lambada.songsync.data.UserSettingsController
 import pl.lambada.songsync.data.remote.lyrics_providers.LyricsProviderService
+import pl.lambada.songsync.data.remote.lyrics_providers.SmartLyricsMatcher
 import pl.lambada.songsync.domain.model.SongInfo
+import pl.lambada.songsync.nowplaying.LyricsLookup
 import pl.lambada.songsync.util.ResourceState
 import pl.lambada.songsync.util.ScreenState
-import pl.lambada.songsync.util.ext.getVersion
+import pl.lambada.songsync.util.networking.runSuspendCatching
 import pl.lambada.songsync.util.parseLyrics
 
 class QuickLyricsSearchViewModel(
@@ -31,92 +34,37 @@ class QuickLyricsSearchViewModel(
         val parsedLyrics: List<Pair<String, String>> = emptyList()
     )
 
+    private var search: Job? = null
+
+    /** Looks the shared song up at every provider, judged the same way as a song from the library. */
     private fun fetchSongData(song: Pair<String, String>, context: Context) {
+        search?.cancel()
         updateScreenState(ScreenState.Loading)
-
-        viewModelScope.launch(Dispatchers.IO) {
-            val songInfoCall = runCatching {
-                lyricsProviderService
-                    .getSongInfo(
-                        query = SongInfo(song.first, song.second),
-                        offset = 0,
-                        provider = userSettingsController.selectedProvider
-                    )
-            }
-
-            if (songInfoCall.isSuccess) {
-                val result = songInfoCall.getOrNull()
-
-                if (result == null) {
-                    updateScreenState(
-                        ScreenState.Error(
-                            Exception("The song information retrieved is null")
-                        )
-                    )
-                } else {
-                    updateScreenState(ScreenState.Success(result))
-                    fetchLyrics(result.songName!!, result.artistName!!, context)
-                }
-
-            } else {
-                val exception = songInfoCall.exceptionOrNull()
-                updateScreenState(
-                    ScreenState.Error(
-                        exception ?: Exception("An unknown error has occurred")
-                    )
-                )
-            }
-        }
-    }
-
-    private fun fetchLyrics(title: String, artist: String, context: Context) {
         updateLyricsState(ResourceState.Loading())
-        viewModelScope.launch(Dispatchers.IO) {
+        mutableState.update { it.copy(parsedLyrics = emptyList()) }
+        val (title, artist) = song
 
-            val lyricsCall = runCatching {
-                getSyncedLyrics(
-                    title,
-                    artist
-                )
+        search = viewModelScope.launch(Dispatchers.IO) {
+            launch {
+                val cover = runSuspendCatching { lyricsProviderService.getCoverCandidates(title, artist, max = 1) }
+                    .getOrNull()?.firstOrNull()
+                updateScreenState(ScreenState.Success(SongInfo(title, artist, albumCoverLink = cover)))
             }
 
-            if (lyricsCall.isSuccess) {
-                val syncedLyrics = lyricsCall.getOrNull()
+            val found = runSuspendCatching {
+                val (local, candidates) = LyricsLookup.librarySong(title, artist, filePath = null, durationMs = null)
+                val order = listOf(userSettingsController.selectedProvider) + userSettingsController.enabledProviderOrder
+                LyricsLookup(SmartLyricsMatcher(providerService = lyricsProviderService), userSettingsController.lyricsFormat)
+                    .best(local, candidates, order)
+            }.getOrNull()
 
-                if (syncedLyrics == null) updateLyricsState(
-                    ResourceState.Error("The fetched lyrics content is null.")
-                ) else {
-                    updateLyricsState(ResourceState.Success(syncedLyrics))
-                    parseLyrics(syncedLyrics).let { parsedLyrics ->
-                        mutableState.update {
-                            it.copy(parsedLyrics = parsedLyrics)
-                        }
-                    }
-                }
-
+            if (found == null || !found.synced) {
+                updateLyricsState(ResourceState.Error(context.getString(R.string.no_synced_lyrics_found)))
             } else {
-                val exception = lyricsCall.exceptionOrNull()
-                updateLyricsState(
-                    ResourceState.Error(
-                        exception?.localizedMessage
-                            ?: (context.getString(R.string.unknown) + exception?.stackTrace.toString())
-                    )
-                )
+                mutableState.update { it.copy(parsedLyrics = parseLyrics(found.text)) }
+                updateLyricsState(ResourceState.Success(found.text))
             }
         }
-    }
-
-    private suspend fun getSyncedLyrics(title: String, artist: String): String? {
-        // Resolve then fetch from the same SongInfo so the provider token never comes from shared state.
-        val provider = userSettingsController.selectedProvider
-        val info = lyricsProviderService.getSongInfo(SongInfo(title, artist), provider = provider) ?: return null
-        return lyricsProviderService.getSyncedLyrics(
-            info,
-            provider,
-            userSettingsController.includeTranslation,
-            userSettingsController.includeRomanization,
-            userSettingsController.multiPersonWordByWord,
-        )
     }
 
     private fun updateScreenState(screenState: ScreenState<SongInfo>) {

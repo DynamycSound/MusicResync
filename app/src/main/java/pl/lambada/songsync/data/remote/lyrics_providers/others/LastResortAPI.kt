@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets
 
 /**
  * MusicResync "last resort" helper. This is NOT a user-facing provider — it never appears in the providers list.
- * Its job is to rescue songs the real providers (Apple/LRCLib/Spotify/QQ/Netease) failed on, which in practice
+ * Its job is to rescue songs the real providers (Deezer, LRCLib, YouTube Music…) failed on, which in practice
  * are the weird/garbled SnapTube-style files whose metadata is too messy to query directly.
  *
  * It uses iTunes' and Deezer's fuzzy search to *canonicalize* a messy query into proper "Artist — Title" pairs
@@ -140,7 +140,7 @@ class LastResortAPI {
         return out.values.toList()
     }
 
-    /** Extra album-cover candidates for the thumbnail picker, beyond what Apple/Spotify already provided. */
+    /** Extra album-cover candidates for the thumbnail picker, beyond what Apple Music already provided. */
     suspend fun covers(title: String, artist: String, max: Int = 4): List<String> {
         val query = "$artist $title"
         val urls = LinkedHashSet<String>()

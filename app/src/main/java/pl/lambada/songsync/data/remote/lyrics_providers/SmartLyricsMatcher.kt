@@ -11,40 +11,48 @@ import pl.lambada.songsync.data.remote.lyrics_providers.others.LRCLibAPI
 import pl.lambada.songsync.data.remote.lyrics_providers.others.LastResortAPI
 import pl.lambada.songsync.data.remote.lyrics_providers.others.LyricsPlusAPI
 import pl.lambada.songsync.data.remote.lyrics_providers.others.NeteaseAPI
+import pl.lambada.songsync.data.remote.lyrics_providers.others.YouTubeMusicAPI
 import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.util.Providers
+import pl.lambada.songsync.util.EmptyQueryException
+import pl.lambada.songsync.util.NoTrackFoundException
 import pl.lambada.songsync.util.matching.ConfidenceBreakdown
 import pl.lambada.songsync.util.matching.ConfidenceScorer
 import pl.lambada.songsync.util.matching.LocalTrack
+import pl.lambada.songsync.util.matching.LrcQuality
 import pl.lambada.songsync.util.matching.MatchStrategy
 import pl.lambada.songsync.util.matching.MatchTier
 import pl.lambada.songsync.util.matching.ProviderResult
 import pl.lambada.songsync.util.matching.QueryCandidate
 import pl.lambada.songsync.util.matching.TextMatch
+import pl.lambada.songsync.util.networking.runSuspendCatching
 import pl.lambada.songsync.util.networking.withRetry
 
 private const val TAG = "MusicResync"
 
-/** Deezer hits searched per query; its ranking puts remixes and covers near the top, so look a bit wider. */
-private const val DEEZER_SEARCH_LIMIT = 8
+/** Tracks looked at per query on the big catalogues; their ranking puts remixes and covers near the top. */
+private const val TRACK_SEARCH_LIMIT = 8
 
-/** Believable Deezer hits whose lyrics are fetched per query (each fetch is one request). */
-private const val MAX_DEEZER_LYRICS_FETCHES = 3
+/** Believable tracks whose lyrics are fetched per query (each fetch costs one or two requests). */
+private const val MAX_LYRICS_FETCHES = 3
 
-/** Title similarity a Deezer hit needs on top of its score (see searchDeezer). */
-private const val DEEZER_MIN_TITLE_SIMILARITY = 0.55
-
-/** A scored provider hit: enough to rank it, show it in the manual UI, and later fetch its lyrics. */
+/** A scored provider hit with its lyrics, already checked to be timed for the local file. */
 data class ScoredHit(
     val provider: Providers,
     val strategy: MatchStrategy,
     val result: ProviderResult,
     val confidence: ConfidenceBreakdown,
-    val inlineLyrics: String?,   // LRCLib returns synced lyrics inline with search
-    val neteaseId: Long?,        // Netease needs a second fetch by id
+    val lyrics: String,
 ) {
     val tier get() = confidence.tier
 }
+
+/** The extras a provider may add to the lyrics, as chosen in Settings. */
+data class LyricsFormat(
+    val translation: Boolean = false,
+    val romanization: Boolean = false,
+    val multiPerson: Boolean = false,
+)
 
 /** Tunables surfaced in Settings ("never run into rate limits"). */
 data class MatchConfig(
@@ -58,6 +66,7 @@ data class MatchConfig(
      *  this, a single unresponsive provider could burn retries × timeouts × candidates before the next provider
      *  even got a chance. */
     val providerTimeoutMs: Long = 25_000,
+    val format: LyricsFormat = LyricsFormat(),
 ) {
     companion object {
         /**
@@ -88,13 +97,13 @@ data class MatchConfig(
  * exponential backoff and a polite inter-request delay, and all failures are logged and swallowed so a single
  * bad request can never crash the batch.
  *
- * LRCLib is the fast default (no auth, one request returns metadata + synced lyrics + duration). Netease adds
- * catalogue depth for non-English tracks. Other providers stay available through the manual/single-fetch UI.
+ * Every hit is judged on what the provider says it found ([judgeHit]) and its lyrics on whether their timing fits
+ * the file ([LrcQuality]), so a hit without usable synced lyrics never counts as a match.
  */
 class SmartLyricsMatcher(
     private val lrcLib: LRCLibAPI = LRCLibAPI(),
     private val netease: NeteaseAPI = NeteaseAPI(),
-    /** Optional: enables Apple/Musixmatch/Spotify/QQ as scored fallbacks in the single-song flow. */
+    /** Optional: enables Apple and QQ as scored fallbacks. */
     private val providerService: LyricsProviderService? = null,
     /** Internal "last resort" canonicalizer (iTunes/Deezer) — not a user-facing provider. */
     private val lastResortApi: LastResortAPI = LastResortAPI(),
@@ -102,6 +111,7 @@ class SmartLyricsMatcher(
     private val lyricsPlus: LyricsPlusAPI = LyricsPlusAPI(),
     private val betterLyrics: BetterLyricsAPI = BetterLyricsAPI(),
     private val deezer: DeezerAPI = DeezerAPI(),
+    private val youTubeMusic: YouTubeMusicAPI = YouTubeMusicAPI(),
 ) {
 
     /**
@@ -128,14 +138,14 @@ class SmartLyricsMatcher(
         val displayName = listOfNotNull(local.artist, local.title).joinToString(" - ").ifBlank { "<unknown>" }
         log("[match] \"$displayName\"  dur=${local.durationSec?.let { "${it.toInt()}s" } ?: "?"}  candidates=${candidates.size}  providers=${config.providerOrder.size} (parallel)")
 
-        val jobs = config.providerOrder.map { provider ->
+        val walks = config.providerOrder.map { ProviderWalk(it, local, candidates, config, log) }
+        val jobs = walks.map { walk ->
+            val provider = walk.provider
             onAttempt(provider)
             async {
-                withTimeoutOrNull(config.providerTimeoutMs) {
-                    searchProvider(provider, local, candidates, config, log)
-                } ?: emptyList<ScoredHit>().also {
-                    log("  [${provider.displayName}] no answer within ${config.providerTimeoutMs / 1000}s — skipped")
-                }
+                withTimeoutOrNull(config.providerTimeoutMs) { walkCandidates(walk) }
+                    ?: log("  [${provider.displayName}] out of time after ${config.providerTimeoutMs / 1000}s with ${walk.hits.size} hits")
+                walk.hits.values.toList()
             }
         }
 
@@ -169,9 +179,64 @@ class SmartLyricsMatcher(
             }
         }
 
+        // Every service failed: that's a dead connection or a rate limit, not a song without lyrics.
+        if (hits.isEmpty() && walks.none { it.answered }) walks.firstNotNullOfOrNull { it.lastError }?.let { throw it }
+
         val ranked = hits.values.sortedByDescending { it.confidence.score }
         if (ranked.isEmpty()) log("  [no match] nothing found across ${config.providerOrder.joinToString { it.displayName }}")
         ranked
+    }
+
+    /** One provider's search for one local track: what we look for, and the hits found so far. */
+    private class ProviderWalk(
+        val provider: Providers,
+        val local: LocalTrack,
+        val candidates: List<QueryCandidate>,
+        val config: MatchConfig,
+        val log: (String) -> Unit,
+    ) {
+        val views = localViews(local, candidates)
+        val hits = LinkedHashMap<String, ScoredHit>()
+
+        /** Whether the service answered at least one request; if none did, "no lyrics" can't be concluded. */
+        var answered = false
+        var lastError: Throwable? = null
+
+        /** Lyrics by track id: the candidates of one file mostly find the same tracks again. */
+        val fetched = HashMap<String, String?>()
+
+        fun judge(result: ProviderResult, cand: QueryCandidate): ConfidenceBreakdown =
+            judgeHit(views, result, scoreHitAgainstViews(local, result, cand))
+
+        /** Files a hit, unless its lyrics aren't timed for this file. Returns whether it was kept. */
+        fun add(cand: QueryCandidate, result: ProviderResult, conf: ConfidenceBreakdown, lyrics: String?): Boolean {
+            if (lyrics.isNullOrBlank()) return false
+            val checked = when (LrcQuality.check(lyrics, local.durationSec)) {
+                LrcQuality.Verdict.GOOD -> conf
+                LrcQuality.Verdict.SUSPECT -> conf.cappedAtReview()
+                LrcQuality.Verdict.BAD -> {
+                    log("  [${provider.displayName}] ${result.artist} - ${result.title}: timing doesn't fit this file")
+                    return false
+                }
+            }
+            val key = "${result.title}|${result.artist}|${result.durationSec}"
+            val existing = hits[key]
+            if (existing == null || checked.score > existing.confidence.score)
+                hits[key] = ScoredHit(provider, cand.strategy, result, checked, lyrics)
+            return true
+        }
+
+        val foundAutoAccept get() = hits.values.any { it.tier == MatchTier.AUTO_ACCEPT }
+
+        /** One request with the configured retries; null when the service keeps failing. */
+        suspend fun <T> request(what: String, block: suspend () -> T): T? = runSuspendCatching {
+            withRetry(config.maxRetries, config.retryBaseDelayMs, onRetry = { a, d, e ->
+                log("  [${provider.displayName}] $what: retry $a in ${d}ms (${e.message})")
+            }) { block() }
+        }.onSuccess { answered = true }.onFailure {
+            if (it is NoTrackFoundException || it is EmptyQueryException) answered = true else lastError = it
+            log("  [${provider.displayName}] $what failed: ${it.message}")
+        }.getOrNull()
     }
 
     /**
@@ -179,82 +244,83 @@ class SmartLyricsMatcher(
      * (rate-limit friendly); stops as soon as this provider produced an auto-accept-grade hit — weaker
      * candidates can't beat it.
      */
-    private suspend fun searchProvider(
-        provider: Providers,
-        local: LocalTrack,
-        candidates: List<QueryCandidate>,
-        config: MatchConfig,
-        log: (String) -> Unit,
-    ): List<ScoredHit> {
-        val providerHits = LinkedHashMap<String, ScoredHit>()
-        var providerBest = 0.0
-        val artistGuesses = artistGuessesFor(local, candidates)
-        for (cand in candidates) {
-            val query = cand.asSearchString()
-            if (query.isBlank()) continue
-
-            val found = when (provider) {
-                Providers.LRCLIB -> searchLrcLib(query, local, cand, config, log)
-                Providers.NETEASE -> searchNetease(query, local, cand, config, log)
-                Providers.DEEZER -> searchDeezer(query, local, cand, config, log)
-                Providers.LYRICSPLUS, Providers.BETTERLYRICS -> searchDirect(provider, local, cand, config, log)
-                else -> searchGeneric(provider, local, cand, config, log)
+    private suspend fun walkCandidates(walk: ProviderWalk) {
+        for (cand in walk.candidates) {
+            if (cand.asSearchString().isBlank()) continue
+            when (walk.provider) {
+                Providers.LRCLIB -> searchLrcLib(walk, cand)
+                Providers.NETEASE -> searchNetease(walk, cand)
+                Providers.DEEZER -> searchDeezer(walk, cand)
+                Providers.YOUTUBE_MUSIC -> searchYouTubeMusic(walk, cand)
+                Providers.LYRICSPLUS -> searchLyricsPlus(walk, cand)
+                Providers.BETTERLYRICS -> searchBetterLyrics(walk, cand)
+                Providers.APPLE, Providers.QQMUSIC -> searchByOffset(walk, cand)
             }
-            for (raw in found) {
-                val hit = if (wrongSingerVetoed(artistGuesses, raw.result.artist, raw.confidence))
-                    raw.copy(confidence = raw.confidence.copy(tier = MatchTier.REJECT))
-                else raw
-                val key = "${hit.provider}|${hit.result.title}|${hit.result.artist}|${hit.result.durationSec}"
-                val existing = providerHits[key]
-                if (existing == null || hit.confidence.score > existing.confidence.score) providerHits[key] = hit
-                if (hit.tier != MatchTier.REJECT && hit.confidence.score > providerBest) providerBest = hit.confidence.score
-            }
-            if (providerBest >= ConfidenceScorer.AUTO_ACCEPT_THRESHOLD) break
-            delay(config.requestDelayMs)
+            if (walk.foundAutoAccept) break
+            delay(walk.config.requestDelayMs)
         }
-        return providerHits.values.toList()
     }
 
     /** A best-effort PLAIN (unsynced) lyrics hit, used only when no provider has synced lyrics. */
     data class PlainHit(val provider: Providers, val result: ProviderResult, val plainLyrics: String)
 
     /**
-     * Best-effort PLAIN (unsynced) lyrics from LRCLib, used as a fallback when no provider returned synced
-     * lyrics and the user opted in. Scores candidates the same way as the synced search so a wrong result is
-     * still rejected; returns the best non-rejected plain match or null.
+     * Best-effort PLAIN (unsynced) lyrics, used as a fallback when no provider returned synced lyrics and the user
+     * opted in. Hits are judged the same way as in the synced search, so a wrong song is still rejected. The sources
+     * are asked at the same time and within one provider's time budget (issue #9); LRCLib's answer is preferred.
      */
     suspend fun fetchPlainLyrics(
         local: LocalTrack,
         candidates: List<QueryCandidate>,
         config: MatchConfig = MatchConfig(),
         log: (String) -> Unit = { Log.i(TAG, it) },
-    ): PlainHit? = withTimeoutOrNull(config.providerTimeoutMs) {
-        // Same hard time budget as a regular provider (issue #9): this fallback runs after a failed search, so
-        // letting its retries stack would just re-create the long wait we removed.
-        val artistGuesses = artistGuessesFor(local, candidates)
-        for (cand in candidates) {
-            val query = cand.asSearchString()
-            if (query.isBlank()) continue
-            val results = runCatching {
-                withRetry(config.maxRetries, config.retryBaseDelayMs) { lrcLib.searchCandidates(query) }
-            }.onFailure { log("  [LRCLib/plain] search failed: ${it.message}") }.getOrDefault(emptyList())
-
-            val best = results
-                .filter { !it.plainLyrics.isNullOrBlank() }
-                .map { r ->
-                    val pr = ProviderResult(r.trackName, r.artistName, r.duration, r.albumName, false)
-                    Triple(pr, scoreFor(local, pr, cand), r.plainLyrics!!)
-                }
-                .sortedByDescending { it.second.score }
-                .firstOrNull { it.second.tier != MatchTier.REJECT && !wrongSingerVetoed(artistGuesses, it.first.artist, it.second) }
-
-            if (best != null) {
-                log("  [plain fallback] ${best.first.title} - ${best.first.artist} (${best.second.percent()}%)")
-                return@withTimeoutOrNull PlainHit(Providers.LRCLIB, best.first, best.third)
+    ): PlainHit? = coroutineScope {
+        suspend fun ask(
+            provider: Providers,
+            find: suspend (ProviderWalk, QueryCandidate) -> Pair<ProviderResult, String>?,
+        ): PlainHit? = withTimeoutOrNull(config.providerTimeoutMs) {
+            val walk = ProviderWalk(provider, local, candidates, config, log)
+            candidates.filter { it.asSearchString().isNotBlank() }.firstNotNullOfOrNull { cand ->
+                find(walk, cand)?.let { (result, plain) -> PlainHit(provider, result, plain) }
+                    .also { if (it == null) delay(config.requestDelayMs) }
             }
-            delay(config.requestDelayMs)
         }
-        null
+
+        val sources = listOf(
+            async { ask(Providers.LRCLIB, ::plainFromLrcLib) },
+            async { ask(Providers.YOUTUBE_MUSIC, ::plainFromYouTubeMusic) },
+            async { ask(Providers.LYRICSPLUS, ::plainFromLyricsPlus) },
+        )
+        val hit = sources.firstNotNullOfOrNull { it.await() }
+        sources.forEach { it.cancel() }
+        if (hit != null) log("  [plain fallback] ${hit.provider.displayName}: ${hit.result.title} - ${hit.result.artist}")
+        hit
+    }
+
+    private suspend fun plainFromLrcLib(walk: ProviderWalk, cand: QueryCandidate): Pair<ProviderResult, String>? =
+        walk.request("plain search") { lrcLib.searchCandidates(cand.asSearchString()) }.orEmpty()
+            .mapNotNull { r ->
+                val plain = r.plainLyrics?.takeIf { it.isNotBlank() } ?: r.syncedLyrics?.let(LrcQuality::toPlain)
+                val result = ProviderResult(r.trackName, r.artistName, r.duration, r.albumName, false)
+                plain?.let { Triple(result, walk.judge(result, cand), it) }
+            }
+            .filter { it.second.tier != MatchTier.REJECT }
+            .maxByOrNull { it.second.score }
+            ?.let { it.first to it.third }
+
+    private suspend fun plainFromYouTubeMusic(walk: ProviderWalk, cand: QueryCandidate): Pair<ProviderResult, String>? {
+        val tracks = walk.request("plain search") { youTubeMusic.searchCandidates(cand.asSearchString(), TRACK_SEARCH_LIMIT) }
+        return believable(walk, cand, tracks.orEmpty().map { it.toResult() to it.videoId }).firstNotNullOfOrNull { (result, _, id) ->
+            walk.request("plain lyrics") { youTubeMusic.getLyrics(id) }?.plain?.takeIf { it.isNotBlank() }?.let { result to it }
+        }
+    }
+
+    private suspend fun plainFromLyricsPlus(walk: ProviderWalk, cand: QueryCandidate): Pair<ProviderResult, String>? {
+        val found = askLyricsPlus(walk, cand) ?: return null
+        val plain = found.plain?.takeIf { it.isNotBlank() } ?: return null
+        if (found.title.isNullOrBlank()) return null // the service doesn't say which song this is
+        val result = ProviderResult(found.title, found.artist, found.durationSec, found.album, false)
+        return (result to plain).takeIf { walk.judge(result, cand).tier != MatchTier.REJECT }
     }
 
     /** A rescued result from the last-resort path: lyrics (synced or plain) under a canonical title/artist. */
@@ -303,11 +369,11 @@ class SmartLyricsMatcher(
                 async {
                     val collected = ArrayList<RescueCandidate>()
                     withTimeoutOrNull(config.providerTimeoutMs) {
-                        val metas = runCatching { lastResortApi.canonicalize(query) }
+                        val metas = runSuspendCatching { lastResortApi.canonicalize(query) }
                             .onFailure { log("  [last-resort] canonicalize failed: ${it.message}") }
                             .getOrDefault(emptyList())
                         for (meta in metas) {
-                            val results = runCatching { lrcLib.searchCandidates("${meta.artist} ${meta.title}") }
+                            val results = runSuspendCatching { lrcLib.searchCandidates("${meta.artist} ${meta.title}") }
                                 .getOrDefault(emptyList())
                             results.forEach { r ->
                                 collected.add(
@@ -317,7 +383,7 @@ class SmartLyricsMatcher(
                                             artist = r.artistName,
                                             durationSec = r.duration,
                                             album = r.albumName,
-                                            hasSyncedLyrics = !r.syncedLyrics.isNullOrBlank(),
+                                            hasSyncedLyrics = r.syncedLyrics?.let(LrcQuality::isTimed) == true,
                                         ),
                                         syncedLyrics = r.syncedLyrics,
                                         plainLyrics = r.plainLyrics,
@@ -337,7 +403,7 @@ class SmartLyricsMatcher(
         // once, then stamp the (additive-only) bonus onto the candidates that carry that cover.
         val withBonus = if (coverBonus == null) rescue else {
             val bonusByUrl = rescue.mapNotNull { it.coverUrl }.distinct().associateWith { url ->
-                runCatching { coverBonus(url) }.getOrDefault(0.0)
+                runSuspendCatching { coverBonus(url) }.getOrDefault(0.0)
             }
             rescue.map { c ->
                 val b = c.coverUrl?.let { bonusByUrl[it] } ?: 0.0
@@ -345,209 +411,147 @@ class SmartLyricsMatcher(
             }
         }
 
-        val localViews = buildList {
-            add(local)
-            candidates.forEach { c -> add(LocalTrack(c.title, c.artist, local.durationSec, local.album)) }
-        }.distinct()
-        val hit = selectBestRescue(localViews, withBonus)
+        val hit = selectBestRescue(localViews(local, candidates), withBonus)
         if (hit == null) log("  [last-resort] no believable rescue cleared the confidence bar (${rescue.size} candidates)")
         else log("  [last-resort] ${if (hit.synced) "synced" else "plain"} rescue -> ${hit.artist} - ${hit.title}")
         return hit
     }
 
-    /** Resolves the synced LRC body for a chosen hit (inline for LRCLib/generic, second fetch for Netease). */
-    suspend fun fetchLyrics(hit: ScoredHit, config: MatchConfig = MatchConfig(), log: (String) -> Unit = { Log.i(TAG, it) }): String? {
-        return when (hit.provider) {
-            Providers.NETEASE -> hit.neteaseId?.let { id ->
-                runCatching { withRetry(config.maxRetries, config.retryBaseDelayMs) { netease.getSyncedLyrics(id) } }
-                    .onFailure { log("  [Netease] lyric fetch failed: ${it.message}") }
-                    .getOrNull()
-            }
-            else -> hit.inlineLyrics // LRCLib + generic providers carry the lyrics inline
-        }?.takeIf { it.isNotBlank() }
-    }
+    /**
+     * Ranks [tracks] found by a catalogue search and keeps the few worth asking lyrics for. A catalogue answers an
+     * artist-heavy query with that artist's whole discography, so title evidence is required on top of the score.
+     */
+    private fun <T> believable(
+        walk: ProviderWalk, cand: QueryCandidate, tracks: List<Pair<ProviderResult, T>>
+    ): List<Triple<ProviderResult, ConfidenceBreakdown, T>> = tracks
+        .map { (result, track) -> Triple(result, walk.judge(result, cand), track) }
+        .filter { (_, conf, _) -> conf.tier != MatchTier.REJECT && conf.title >= MIN_TITLE_EVIDENCE }
+        .sortedByDescending { (_, conf, _) -> conf.score }
+        .take(MAX_LYRICS_FETCHES)
 
     /**
-     * Direct-fetch path for LyricsPlus/BetterLyrics: these services take title/artist(/duration/album) and do
-     * their own matching server-side, returning lyrics or nothing — there are no search results to score. The
-     * returned hit therefore echoes the candidate we asked for; because that makes a perfect score
-     * self-fulfilling, the hit is only allowed to AUTO_ACCEPT when the local duration was sent along (the
-     * service verified the length) — otherwise it is capped at REVIEW like other unverifiable matches.
+     * Whether a track has timed lyrics is only known by asking, and a believable hit without them must not count as
+     * a match: it would end the search early and leave the user with nothing. So the lyrics of the best few tracks
+     * are fetched here, and only those that have them become hits.
      */
-    private suspend fun searchDirect(
-        provider: Providers, local: LocalTrack, cand: QueryCandidate, config: MatchConfig, log: (String) -> Unit
-    ): List<ScoredHit> {
-        val artist = cand.artist?.takeIf { it.isNotBlank() } ?: local.artist ?: return emptyList()
-        val durationSec = local.durationSec?.toInt()?.takeIf { it > 0 }
-
-        val lyrics = runCatching {
-            withRetry(config.maxRetries, config.retryBaseDelayMs, onRetry = { a, d, e ->
-                log("  [${provider.displayName}] retry $a in ${d}ms (${e.message})")
-            }) {
-                when (provider) {
-                    Providers.LYRICSPLUS -> lyricsPlus.getSyncedLyrics(cand.title, artist, durationSec, local.album)
-                    else -> betterLyrics.getSyncedLyrics(cand.title, artist, durationSec, local.album)
-                }
-            }
-        }.onFailure { log("  [${provider.displayName}] failed: ${it.message}") }.getOrNull()
-        if (lyrics.isNullOrBlank()) return emptyList()
-
-        val pr = ProviderResult(
-            title = cand.title,
-            artist = artist,
-            durationSec = if (durationSec != null) local.durationSec else null,
-            album = local.album,
-            hasSyncedLyrics = true,
-        )
-        var conf = scoreFor(local, pr, cand)
-        if (durationSec == null && conf.tier == MatchTier.AUTO_ACCEPT) {
-            conf = conf.copy(score = 0.80, tier = MatchTier.REVIEW)
+    private suspend fun <T> addWithLyrics(
+        walk: ProviderWalk, cand: QueryCandidate, tracks: List<Pair<ProviderResult, T>>,
+        id: (T) -> String, lyricsOf: suspend (T) -> String?,
+    ) {
+        for ((result, conf, track) in believable(walk, cand, tracks)) {
+            val key = id(track)
+            val lyrics = if (key in walk.fetched) walk.fetched[key]
+                else walk.request("lyrics") { lyricsOf(track) }.also { walk.fetched[key] = it }
+            if (lyrics == null) walk.log("  [${walk.provider.displayName}] ${result.artist} - ${result.title}: no synced lyrics")
+            if (walk.add(cand, result, conf, lyrics) && conf.tier == MatchTier.AUTO_ACCEPT && walk.foundAutoAccept) return
         }
-        return listOf(ScoredHit(provider, cand.strategy, pr, conf, lyrics, null))
     }
 
-    /**
-     * Scored multi-result path for providers that don't expose a full search endpoint here (Apple, Spotify, QQ).
-     * We walk a few result offsets, score each candidate, and keep the believable ones. This fixes cases where a
-     * provider's *first* result is a different song (e.g. a short title like "Au" for "Audubon"): the bad top
-     * hit is rejected by the scorer and later offsets still get a chance to match. Lyrics are only fetched when
-     * the metadata score is already at least review-grade.
-     */
-    private suspend fun searchGeneric(
-        provider: Providers, local: LocalTrack, cand: QueryCandidate, config: MatchConfig, log: (String) -> Unit
-    ): List<ScoredHit> {
-        val service = providerService ?: return emptyList()
-        val hits = LinkedHashMap<String, ScoredHit>()
-
-        for (offset in 0 until config.maxCandidatesPerProvider) {
-            val info = runCatching {
-                withRetry(config.maxRetries, config.retryBaseDelayMs, onRetry = { a, d, e ->
-                    log("  [${provider.displayName}] retry $a in ${d}ms (${e.message})")
-                }) {
-                    service.getSongInfo(SongInfo(cand.title, cand.artist), offset, provider)
-                }
-            }.onFailure {
-                log("  [${provider.displayName}] failed: ${it.message}")
-            }.getOrNull() ?: break
-
-            val pr = ProviderResult(info.songName, info.artistName, null, null, true)
-            val conf = scoreFor(local, pr, cand)
-            val lyrics = if (conf.score >= ConfidenceScorer.REVIEW_THRESHOLD) {
-                runCatching { withRetry(config.maxRetries, config.retryBaseDelayMs) { service.getSyncedLyrics(info, provider) } }.getOrNull()
-            } else null
-
-            val hit = ScoredHit(provider, cand.strategy, pr, conf, lyrics, null)
-            val key = "${hit.provider}|${hit.result.title}|${hit.result.artist}|${hit.result.durationSec}"
-            val existing = hits[key]
-            if (existing == null || hit.confidence.score > existing.confidence.score) hits[key] = hit
-            if (hit.tier != MatchTier.REJECT && hit.confidence.score >= ConfidenceScorer.AUTO_ACCEPT_THRESHOLD) break
-        }
-        return hits.values.sortedByDescending { it.confidence.score }
-    }
-
-    /**
-     * Scores a hit against BOTH the raw local tags and the candidate's own parse of the messy tags/filename,
-     * keeping the better view. The raw tags are often garbage exactly when the filename parse is right (title
-     * "Ariana Grande - Focus" with artist "Unknown": the raw view sees a 30%-similar title and a disagreeing
-     * artist and rejects the correct hit, while the parsed view — title "Focus", artist "Ariana Grande" —
-     * matches it perfectly). Single-song search rescued these via the slow last-resort path; scoring the parsed
-     * view makes the primary providers accept them directly, in batch too.
-     *
-     * Precision guard: a view without an artist (title-only candidate) cannot veto a wrong singer, so it only
-     * counts when the runtime matches exactly — otherwise an identically-titled song by a different artist
-     * would score 1.0 on title alone.
-     *
-     * Remix/version base-song fallbacks (the loosened candidate) stay capped at REVIEW: their lyrics are
-     * usually right but the *timing* differs (a remix changes tempo), so we never silently auto-accept one --
-     * the user verifies and nudges the offset in the player instead.
-     */
-    private fun scoreFor(local: LocalTrack, pr: ProviderResult, cand: QueryCandidate): ConfidenceBreakdown =
-        scoreHitAgainstViews(local, pr, cand)
-
-    private suspend fun searchLrcLib(
-        query: String, local: LocalTrack, cand: QueryCandidate, config: MatchConfig, log: (String) -> Unit
-    ): List<ScoredHit> {
-        val results = runCatching {
-            withRetry(config.maxRetries, config.retryBaseDelayMs, onRetry = { a, d, e -> log("  [LRCLib] retry $a in ${d}ms (${e.message})") }) {
-                lrcLib.searchCandidates(query)
-            }
-        }.onFailure { log("  [LRCLib] search failed: ${it.message}") }.getOrDefault(emptyList())
-
+    private suspend fun searchLrcLib(walk: ProviderWalk, cand: QueryCandidate) {
+        val results = walk.request("search") { lrcLib.searchCandidates(cand.asSearchString()) }.orEmpty()
         // Score ALL synced hits, then keep the best few. A title-only query can return 20 results where the
         // right track (matched by duration) is well down the relevance list -- scoring before the cap lets it
         // survive instead of being truncated away by LRCLib's ordering.
-        return results
-            .filter { !it.syncedLyrics.isNullOrBlank() } // batch needs synced lyrics
+        val ranked = results
+            .filter { !it.syncedLyrics.isNullOrBlank() }
             .map { r ->
-                val pr = ProviderResult(r.trackName, r.artistName, r.duration, r.albumName, true)
-                ScoredHit(Providers.LRCLIB, cand.strategy, pr, scoreFor(local, pr, cand), r.syncedLyrics, null)
+                val result = ProviderResult(r.trackName, r.artistName, r.duration, r.albumName, true)
+                Triple(result, walk.judge(result, cand), r.syncedLyrics)
             }
-            .sortedByDescending { it.confidence.score }
-            .take(config.maxCandidatesPerProvider)
+            .sortedWith(compareBy<Triple<ProviderResult, ConfidenceBreakdown, String?>> { it.second.tier }.thenByDescending { it.second.score })
+        var kept = 0
+        for ((result, conf, lyrics) in ranked) {
+            if (walk.add(cand, result, conf, lyrics) && ++kept == walk.config.maxCandidatesPerProvider) break
+        }
+    }
+
+    private suspend fun searchDeezer(walk: ProviderWalk, cand: QueryCandidate) {
+        val tracks = walk.request("search") { deezer.searchCandidates(cand.asSearchString(), TRACK_SEARCH_LIMIT) }.orEmpty()
+        addWithLyrics(walk, cand, tracks.map { ProviderResult(it.title, it.artist, it.durationSec, it.album) to it },
+            id = { it.id.toString() }) { deezer.getSyncedLyrics(it.id) }
+    }
+
+    private suspend fun searchYouTubeMusic(walk: ProviderWalk, cand: QueryCandidate) {
+        val tracks = walk.request("search") { youTubeMusic.searchCandidates(cand.asSearchString(), TRACK_SEARCH_LIMIT) }.orEmpty()
+        addWithLyrics(walk, cand, tracks.map { it.toResult() to it }, id = { it.videoId }) {
+            youTubeMusic.getLyrics(it.videoId)?.synced
+        }
+    }
+
+    private fun YouTubeMusicAPI.Track.toResult() = ProviderResult(title, artist, durationSec, album)
+
+    private suspend fun searchNetease(walk: ProviderWalk, cand: QueryCandidate) {
+        val songs = walk.request("search") { netease.searchCandidates(cand.asSearchString(), TRACK_SEARCH_LIMIT) }.orEmpty()
+        val tracks = songs.map { s ->
+            ProviderResult(s.name, s.artists.joinToString(", ") { it.name }, s.duration?.let { it / 1000.0 }, s.album?.name) to s
+        }
+        addWithLyrics(walk, cand, tracks, id = { it.id.toString() }) {
+            netease.getSyncedLyrics(it.id, walk.config.format.translation, walk.config.format.romanization)
+        }
+    }
+
+    private suspend fun askLyricsPlus(walk: ProviderWalk, cand: QueryCandidate): LyricsPlusAPI.Result? {
+        val artist = cand.artist?.takeIf { it.isNotBlank() } ?: walk.local.artist ?: return null
+        val durationSec = walk.local.durationSec?.toInt()?.takeIf { it > 0 }
+        return walk.request("lyrics") {
+            lyricsPlus.find(cand.title, artist, durationSec, walk.local.album, walk.config.format.multiPerson)
+        }
     }
 
     /**
-     * Deezer's search carries title, artist and length, so hits are scored like LRCLib's. Whether a track has
-     * timed lyrics is only known by asking, and a believable hit without them must not count as a match: it
-     * would end the search early and leave the user with nothing. So the best few believable hits have their
-     * lyrics fetched here, and only those with synced lyrics are returned, carrying them inline.
-     *
-     * Deezer's search answers an artist-heavy query with that artist's whole catalogue, so a different song by
-     * the same artist that happens to be the same length ("FOX X GRCA - #LSC" vs Fox's "Ulica si") can reach
-     * review grade on artist + duration alone. Deezer hits therefore also need real title evidence.
+     * LyricsPlus does its own matching and returns one song, which can be a different one from what we asked for. It
+     * says which, so the hit is judged on that; without a name or a length it can't be confirmed and stays at review.
      */
-    private suspend fun searchDeezer(
-        query: String, local: LocalTrack, cand: QueryCandidate, config: MatchConfig, log: (String) -> Unit
-    ): List<ScoredHit> {
-        val tracks = runCatching {
-            withRetry(config.maxRetries, config.retryBaseDelayMs, onRetry = { a, d, e -> log("  [Deezer] retry $a in ${d}ms (${e.message})") }) {
-                deezer.searchCandidates(query, DEEZER_SEARCH_LIMIT)
-            }
-        }.onFailure { log("  [Deezer] search failed: ${it.message}") }.getOrDefault(emptyList())
-
-        return tracks
-            .map { t -> t to scoreFor(local, ProviderResult(t.title, t.artist, t.durationSec, t.album, true), cand) }
-            .filter { (_, conf) ->
-                conf.tier != MatchTier.REJECT && conf.score >= ConfidenceScorer.REVIEW_THRESHOLD &&
-                    conf.title >= DEEZER_MIN_TITLE_SIMILARITY
-            }
-            .sortedByDescending { (_, conf) -> conf.score }
-            .take(MAX_DEEZER_LYRICS_FETCHES)
-            .mapNotNull { (t, conf) ->
-                val lyrics = runCatching { withRetry(config.maxRetries, config.retryBaseDelayMs) { deezer.getSyncedLyrics(t.id) } }
-                    .onFailure { log("  [Deezer] lyrics fetch failed: ${it.message}") }
-                    .getOrNull()
-                    ?: return@mapNotNull null.also { log("  [Deezer] ${t.artist} - ${t.title}: no synced lyrics") }
-                ScoredHit(Providers.DEEZER, cand.strategy, ProviderResult(t.title, t.artist, t.durationSec, t.album, true), conf, lyrics, null)
-            }
+    private suspend fun searchLyricsPlus(walk: ProviderWalk, cand: QueryCandidate) {
+        val found = askLyricsPlus(walk, cand) ?: return
+        val named = !found.title.isNullOrBlank()
+        val result = if (named) ProviderResult(found.title, found.artist, found.durationSec, found.album)
+            else ProviderResult(cand.title, cand.artist ?: walk.local.artist, null, walk.local.album)
+        val conf = walk.judge(result, cand)
+        walk.add(cand, result, if (named && found.durationSec != null) conf else conf.cappedAtReview(), found.lrc)
     }
 
-    private suspend fun searchNetease(
-        query: String, local: LocalTrack, cand: QueryCandidate, config: MatchConfig, log: (String) -> Unit
-    ): List<ScoredHit> {
-        val songs = runCatching {
-            withRetry(config.maxRetries, config.retryBaseDelayMs, onRetry = { a, d, e -> log("  [Netease] retry $a in ${d}ms (${e.message})") }) {
-                netease.searchCandidates(query, config.maxCandidatesPerProvider)
-            }
-        }.onFailure { log("  [Netease] search failed: ${it.message}") }.getOrDefault(emptyList())
+    /**
+     * BetterLyrics also matches on its side but doesn't say what it matched. The hit echoes what we asked for, so it
+     * may only be auto-accepted when the length was sent along for the service to check.
+     */
+    private suspend fun searchBetterLyrics(walk: ProviderWalk, cand: QueryCandidate) {
+        val local = walk.local
+        val artist = cand.artist?.takeIf { it.isNotBlank() } ?: local.artist ?: return
+        val durationSec = local.durationSec?.toInt()?.takeIf { it > 0 }
+        val lyrics = walk.request("lyrics") {
+            betterLyrics.getSyncedLyrics(cand.title, artist, durationSec, local.album, walk.config.format.multiPerson)
+        }
+        // Our own length is no evidence about their song, so it isn't filled in: a remix must not pass as confirmed.
+        val result = ProviderResult(cand.title, artist, null, local.album)
+        val conf = walk.judge(result, cand)
+        walk.add(cand, result, if (durationSec == null) conf.cappedAtReview() else conf, lyrics)
+    }
 
-        return songs.map { s ->
-            val pr = ProviderResult(
-                title = s.name,
-                artist = s.artists.joinToString(", ") { it.name },
-                durationSec = s.duration?.let { it / 1000.0 },
-                album = s.album?.name,
-                hasSyncedLyrics = true,
-            )
-            ScoredHit(Providers.NETEASE, cand.strategy, pr, scoreFor(local, pr, cand), null, s.id)
+    /** Apple and QQ hand out one search result at a time, so their tracks are collected first and then ranked. */
+    private suspend fun searchByOffset(walk: ProviderWalk, cand: QueryCandidate) {
+        val service = providerService ?: return
+        val tracks = ArrayList<Pair<ProviderResult, SongInfo>>()
+        for (offset in 0 until walk.config.maxCandidatesPerProvider) {
+            val info = walk.request("search") { service.getSongInfo(SongInfo(cand.title, cand.artist), offset, walk.provider) } ?: break
+            tracks += ProviderResult(info.songName, info.artistName, info.durationSec, info.album) to info
+        }
+        addWithLyrics(walk, cand, tracks, id = { "${it.songName}|${it.artistName}|${it.album}|${it.durationSec}" }) {
+            service.getSyncedLyrics(it, walk.provider, multiPersonWordByWord = walk.config.format.multiPerson)
         }
     }
 }
 
+/** Every reading of the local file: the raw tags, then each parsed candidate. */
+internal fun localViews(local: LocalTrack, candidates: List<QueryCandidate>): List<LocalTrack> =
+    (listOf(local) + candidates.map { LocalTrack(it.title, it.artist, local.durationSec, local.album) }).distinct()
+
 /**
  * Scores [pr] against BOTH the raw local tags and [cand]'s own parse of the messy tags/filename, keeping the
- * better view (see the call-site docs on SmartLyricsMatcher.scoreFor). A view without an artist can't veto a
- * wrong singer, so it only counts when the runtime matches exactly. Pure and Android-free — unit-testable.
+ * better view. The raw tags are often garbage exactly when the filename parse is right (title "Ariana Grande -
+ * Focus" with artist "Unknown"). A view without an artist can't veto a wrong singer, so it only counts when the
+ * runtime matches exactly. The loosened candidate searches the base song of a remix, whose timing differs, so it
+ * never auto-accepts. Pure and Android-free — unit-testable.
  */
 internal fun scoreHitAgainstViews(local: LocalTrack, pr: ProviderResult, cand: QueryCandidate): ConfidenceBreakdown {
     var best = ConfidenceScorer.score(local, pr)
@@ -557,9 +561,7 @@ internal fun scoreHitAgainstViews(local: LocalTrack, pr: ProviderResult, cand: Q
         val viewTrustable = !cand.artist.isNullOrBlank() || viewConf.durationMatched
         if (viewTrustable && viewConf.score > best.score) best = viewConf
     }
-    return if (cand.strategy == MatchStrategy.FILENAME_LOOSE && best.tier == MatchTier.AUTO_ACCEPT)
-        best.copy(score = 0.80, tier = MatchTier.REVIEW)
-    else best
+    return if (cand.strategy == MatchStrategy.FILENAME_LOOSE) best.cappedAtReview() else best
 }
 
 /**
@@ -642,12 +644,11 @@ data class RescueCandidate(
 fun selectBestRescue(localViews: List<LocalTrack>, candidates: List<RescueCandidate>): SmartLyricsMatcher.LastResortHit? {
     val durationView = localViews.firstOrNull { it.durationSec != null && it.durationSec > 0 }
     val localHasDuration = durationView?.durationSec != null
-    val artistGuesses = localViews.mapNotNull { it.artist }.filter { it.isNotBlank() }.distinct()
 
     data class Scored(val c: RescueCandidate, val synced: Boolean, val conf: ConfidenceBreakdown, val ranking: Double)
 
     val scored = candidates.mapNotNull { c ->
-        val synced = !c.syncedLyrics.isNullOrBlank()
+        val synced = c.syncedLyrics?.let { LrcQuality.check(it, durationView?.durationSec) != LrcQuality.Verdict.BAD } == true
         val body = if (synced) c.syncedLyrics else c.plainLyrics
         if (body.isNullOrBlank()) return@mapNotNull null
 
@@ -665,8 +666,9 @@ fun selectBestRescue(localViews: List<LocalTrack>, candidates: List<RescueCandid
         if (!conf.durationMatched && conf.title < 0.55) return@mapNotNull null
         // Wrong-singer veto: the max-over-views confidence above may have come from an artist-less view, which
         // cannot object to a different singer with the same generic title ("Rari" by someone else entirely).
-        // When any local view supplies an artist and the rescue's artist agrees with none of them, drop it.
-        if (wrongSingerVetoed(artistGuesses, c.result.artist, conf)) return@mapNotNull null
+        // When any local view supplies an artist and the rescue's artist agrees with none of them, drop it, and
+        // likewise a title that only shares the artist's name.
+        if (judgeHit(localViews, c.result, conf).tier == MatchTier.REJECT) return@mapNotNull null
 
         // Album-art agreement is additive-only: it lifts the ranking of a candidate whose cover matches the
         // local file's embedded art, but a mismatch never pushes a candidate below the acceptance gates above.

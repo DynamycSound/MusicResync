@@ -1,19 +1,18 @@
 package pl.lambada.songsync.data.remote.lyrics_providers.others
 
-import android.util.Log
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
-import kotlinx.serialization.ExperimentalSerializationApi
 import pl.lambada.songsync.domain.model.SongInfo
 import pl.lambada.songsync.domain.model.lyrics_providers.others.NeteaseLyricsResponse
 import pl.lambada.songsync.domain.model.lyrics_providers.others.NeteaseResponse
 import pl.lambada.songsync.domain.model.lyrics_providers.others.NeteaseSong
 import pl.lambada.songsync.util.EmptyQueryException
-import pl.lambada.songsync.util.InternalErrorException
 import pl.lambada.songsync.util.networking.Ktor.client
 import pl.lambada.songsync.util.networking.Ktor.json
+import pl.lambada.songsync.util.networking.RateLimitPause
+import java.io.IOException
 
 class NeteaseAPI {
     private val baseURL = "http://music.163.com/api/"
@@ -38,24 +37,22 @@ class NeteaseAPI {
     /**
      * MusicResync: returns up to [limit] search hits with their Netease id, title, artists, album and duration
      * (ms), so the confidence scorer can rank them and pick by title/artist/duration. Lyrics are fetched
-     * separately via [getSyncedLyrics] for the chosen id. Failure-tolerant: returns an empty list, never throws.
+     * separately via [getSyncedLyrics] for the chosen id. Throws when the service fails, so the caller can retry.
      */
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun searchCandidates(query: String, limit: Int = 8): List<NeteaseSong> {
         if (query.isBlank()) return emptyList()
-        return runCatching {
-            val response = client.get(baseURL + "search/pc") {
-                reqHeaders.forEach { header(it.key, it.value) }
-                parameter("limit", limit)
-                parameter("type", 1)
-                parameter("offset", 0)
-                parameter("s", query)
-            }
-            val body = response.bodyAsText(Charsets.UTF_8)
-            if (response.status.value !in 200..299 || body == "[]" || body.contains("\"songCount\":0"))
-                return@runCatching emptyList()
-            json.decodeFromString<NeteaseResponse>(body).result.songs
-        }.getOrDefault(emptyList())
+        pause.check()
+        val response = client.get(baseURL + "search/pc") {
+            reqHeaders.forEach { header(it.key, it.value) }
+            parameter("limit", limit)
+            parameter("type", 1)
+            parameter("offset", 0)
+            parameter("s", query)
+        }
+        if (response.status.value !in 200..299) throw IOException("Netease answered ${response.status.value}")
+        val body = response.bodyAsText(Charsets.UTF_8)
+        if (body == "[]") return emptyList()
+        return parseSearch(body)
     }
 
     /**
@@ -63,12 +60,12 @@ class NeteaseAPI {
      * @param query The SongInfo object with songName and artistName fields filled.
      * @return Search result as a SongInfo object.
      */
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun getSongInfo(query: SongInfo, offset: Int? = 0): SongInfo? {
-        val search = "${query.songName} ${query.artistName}"
+        val search = query.searchText()
 
         if (search.isBlank())
             throw EmptyQueryException()
+        pause.check()
 
         val response = client.get(
             baseURL + "search/pc"
@@ -83,22 +80,16 @@ class NeteaseAPI {
         }
         val responseBody = response.bodyAsText(Charsets.UTF_8)
 
-        if (responseBody == "[]" || response.status.value !in 200..299 || responseBody.contains("\"songCount\":0"))
+        if (responseBody == "[]" || response.status.value !in 200..299)
             return null
 
-        val neteaseResponse: NeteaseResponse
-        try {
-            neteaseResponse = json.decodeFromString(responseBody)
-        } catch (e: kotlinx.serialization.MissingFieldException) {
-            throw InternalErrorException(Log.getStackTraceString(e))
-        }
-
-        val artists = neteaseResponse.result.songs[0].artists.joinToString(", ") { it.name }
-
+        val song = parseSearch(responseBody).firstOrNull() ?: return null
         return SongInfo(
-            songName = neteaseResponse.result.songs[0].name,
-            artistName = artists,
-            neteaseID = neteaseResponse.result.songs[0].id
+            songName = song.name,
+            artistName = song.artists.joinToString(", ") { it.name },
+            neteaseID = song.id,
+            album = song.album?.name,
+            durationSec = song.duration?.let { it / 1000.0 },
         )
     }
 
@@ -128,19 +119,47 @@ class NeteaseAPI {
         if (response.status.value !in 200..299 || responseBody == "[]")
             return null
 
-        val json = json.decodeFromString<NeteaseLyricsResponse>(responseBody)
+        val answer = json.decodeFromString<NeteaseLyricsResponse>(responseBody)
+        if (answer.code == CODE_TOO_MANY_REQUESTS) pause.begin()
 
-        if (json.lrc.lyric.isEmpty())
-            return null
+        var lyric = answer.lrc?.lyric?.ifEmpty { null } ?: return null
+        val translation = answer.tlyric?.lyric
+        val romanization = answer.romalrc?.lyric
 
-        var lyric = json.lrc.lyric
+        if (includeTranslation && !translation.isNullOrEmpty())
+            lyric = mergeByTime(lyric, translation)
 
-        if (includeTranslation && json.tlyric?.lyric?.isNotEmpty() == true)
-            lyric += "\n\n" + json.tlyric.lyric
-
-        if (includeRomanization && json.romalrc?.lyric?.isNotEmpty() == true)
-            lyric += "\n\n" + json.romalrc.lyric
+        if (includeRomanization && !romanization.isNullOrEmpty())
+            lyric = mergeByTime(lyric, romanization)
 
         return lyric
+    }
+
+    /** The songs in a search answer. Netease reports "too many requests" as HTTP 200 with its own code. */
+    private fun parseSearch(body: String): List<NeteaseSong> {
+        val answer = json.decodeFromString<NeteaseResponse>(body)
+        if (answer.code == CODE_TOO_MANY_REQUESTS) pause.begin()
+        return answer.result?.songs.orEmpty()
+    }
+
+    private companion object {
+        const val CODE_TOO_MANY_REQUESTS = 405
+        val pause = RateLimitPause("Netease")
+    }
+
+    /**
+     * Puts each line of [extra] (a translation or romanization) right after the original line with the same time.
+     * Appended at the end instead, the times would jump back to the start halfway through the file.
+     */
+    private fun mergeByTime(original: String, extra: String): String {
+        val stamp = Regex("""^\[(\d{1,3}):(\d{2}(?:[.:]\d{1,3})?)]""")
+        fun timed(lrc: String) = lrc.lines().mapNotNull { line ->
+            stamp.find(line)?.let { m ->
+                val seconds = m.groupValues[2].replace(':', '.').toDouble()
+                (m.groupValues[1].toInt() * 60 + seconds) to line
+            }
+        }
+        val headers = original.lines().filter { it.isNotBlank() && stamp.find(it) == null }
+        return (headers + (timed(original) + timed(extra)).sortedBy { it.first }.map { it.second }).joinToString("\n")
     }
 }

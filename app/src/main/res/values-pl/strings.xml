@@ -17,7 +17,6 @@
     <string name="download_complete">Pobieranie ukończone</string>
     <string name="success">Powodzenie: %1$d</string>
     <string name="failed">Niepowodzenie: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">Limit żądań Spotify API osiągnięty</string>
     <string name="please_try_again_later">Proszę, spróbuj ponownie później</string>
     <string name="save_lrc_file">Zapisz plik .lrc</string>
     <string name="no_results">Brak wyników</string>
@@ -26,7 +25,6 @@
     <string name="what_is_songsync">MusicResync to aplikacja, która pozwala na pobieranie zsynchronizowanych tekstów (pliki .lrc) do użytku w lokalnej bibliotece muzycznej.</string>
     <string name="extra_what_is_songsync">Możesz również wyszukiwać konkretne utwory, aby pobrać ich teksty (oraz zapisać w katalogu).</string>
     <string name="app_version">Wersja aplikacji: %1$s</string>
-    <string name="spotify_for_developers">Spotify dla deweloperów</string>
     <string name="about_songsync">O MusicResync</string>
     <string name="copy_lyrics_to_clipboard">Kopiuj tekst do schowka</string>
     <string name="local_song">Utwór lokalny</string>
@@ -97,7 +95,6 @@
         <item quantity="many">%1$d utworów</item>
         <item quantity="other">%1$d utworów</item>
     </plurals>
-    <string name="how_we_get_lyrics">MusicResync używa SpotifyLyrics API, żeby pobierać teksty utworów. Aby dowiedzieć się więcej o SpotifyLyrics API odwiedź stronę na GitHub\'ie.</string>
     <string name="view_on_github">Odwiedź stronę na GitHub\'ie</string>
     <string name="we_are_open_source">MusicResync to projekt otwartoźródłowy. Możesz zobaczyć jego kod na GitHub\'ie.</string>
     <string name="contributors">Współtwórcy</string>
@@ -119,12 +116,8 @@
     <string name="save">Zapisz</string>
     <string name="credentials_saved">Dane zapisane</string>
     <string name="invalid_credentials">Nieprawidłowe dane</string>
-    <string name="spotify_client_secret">Klucz klienta Spotify</string>
-    <string name="spotify_client_id">ID klienta Spotify</string>
-    <string name="way_to_get_token">Sposób aby zdobyć Token Spotify</string>
     <string name="cant_be_empty">Pola nie mogą być puste</string>
     <string name="default_keys">Domyślne dane API</string>
-    <string name="web_player_keys">API odtwarzacza sieciowego</string>
     <string name="offset">Korekta synchronizacji</string>
     <string name="song_path">Pokaż ścieżkę utworu</string>
     <string name="song_path_description">Pokaż ścieżkę utworu znajdującego się na liście</string>
@@ -141,7 +134,6 @@
     <string name="offset_mode">Tryb synchronizacji</string>
     <string name="offset_mode_summary">Bezpośrednio edytuj znaczniki czasu, zamiast używania etykiety synchronizacji LRC</string>
     <string name="custom_keys">Własne dane API</string>
-    <string name="change_api_strategy">Możesz wypróbować inne metody połączenia z siecią Spotify w ustawieniach.</string>
     <string name="theme">Motyw</string>
     <string name="pure_black_theme">Czarny motyw</string>
     <string name="restart_the_app">Uruchom ponownie aplikację, aby zastosować zmiany</string>

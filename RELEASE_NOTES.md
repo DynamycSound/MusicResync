@@ -1,24 +1,28 @@
-## MusicResync v1.9.0
+## MusicResync v1.10.0
 
-### Lyrics inside the song, no extra .lrc files (#23)
-New in Settings: **Save lyrics as** lets you pick where lyrics go.
-- **.lrc file**: a separate file next to each song, like before. This stays the default.
-- **In the song**: written into the song file itself, so no extra .lrc files pile up in your folders.
-- **Both**: inside the song and as a .lrc file.
+This one is about getting the **right** lyrics, with **real** timing.
 
-The timing screen's Apply, plain-lyrics saves and batch runs all follow it. The batch options switches change along with it.
+### No more "whole song at once" lyrics
+One source sometimes answered with lyrics that had no timing at all, just every line stamped 0:00, and the app saved them as synced. Players then showed the full text and never scrolled. Every result is now checked for real timing before it counts as synced.
 
-### Back no longer saves lyrics you didn't want (#23)
-Leaving "Adjust timing & preview" with Back used to write a .lrc file even if you never pressed Apply. Now Back just takes you back to the search result, where you can still save, embed or discard. Only **Apply** saves. The result is shown again right away instead of being searched for a second time.
+**Already have files like that?** They now show up as not synced. Run a batch download and they are searched again.
 
-For a song you open from Home, Back now asks before throwing away a timing change you haven't applied.
+### Fewer wrong songs
+- A song with the same name by someone else is no longer saved on its own. The artist has to match too.
+- Remixes, live, sped up and slowed versions are told apart from the original. If only the original's lyrics exist, the app asks you instead of saving them.
+- Lyrics that run past the end of your song, or stop far too early, are no longer trusted.
 
-### Know when a new version is out
-When a new version is released, the app tells you once or twice with a short "what's new" note, and then keeps a small **Update** button in the top right of the home screen. It opens the release page on GitHub. Nothing is downloaded or installed without you.
+### More places to find synced lyrics
+- **YouTube Music** is a new source.
+- **Apple Music** works again.
+- **Spotify** is gone as a source, because the free service behind it shut down. Live lyrics for songs playing in Spotify still work.
+- Sharing a song to the app now searches all your sources, not just the first result of one.
 
-### Smaller fixes
-- **Remove current lyrics** also removes lyrics stored inside the song, not just the .lrc file. Before, they came straight back.
-- **Thumbnail picker**: tap a cover to select it, then press **Use this cover**. A mis-tap no longer replaces the song's art right away. Covers fade in while loading, and links that don't load are left out instead of showing empty squares.
-- The timing screen's Apply button can't be pressed twice while it's saving, and a failed save now says so instead of leaving quietly.
+### Other fixes
+- The **romanization** and **multi-person** settings had no effect on normal searches. Now they do. Multi-person starts switched off, because many players show its extra tags as text.
+- If lyrics can't be saved, the app tells you why instead of saying "saved".
+- The lyrics player pauses other music when it starts, stops for calls, and no longer crashes on files it can't play.
+- Long lines stay on screen when they are highlighted in the player.
+- Home: the tabs stay in reach while you scroll, titles get more room, and rows grow with large text sizes.
 
 Install over your existing app. It's signed with the same key, so it upgrades in place and keeps your settings.

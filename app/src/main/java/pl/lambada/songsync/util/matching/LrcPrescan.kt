@@ -1,6 +1,7 @@
 package pl.lambada.songsync.util.matching
 
 import java.io.File
+import java.io.IOException
 
 /**
  * Outcome of resolving a sibling `.lrc` for one audio file during the pre-scan pass.
@@ -45,27 +46,29 @@ enum class PrescanResult {
  * permission the app already needs to save fetched lyrics.
  */
 object LrcPrescan {
-    // Matches a synced LRC timestamp like [00:12.75], [1:02:33.123] or [00:02:66]
-    private val timestampRegex = Regex("""\[\d{1,2}:\d{2}([.:]\d{1,3})?]""")
-
     // Suffix variants we strip, in priority order resolution. The plain "_private" is preferred,
     // then numbered duplicates like "_1_private" that SnapTube produces on re-download.
     private val numberedPrivateSuffix = Regex("""_\d+_private\.lrc$""", RegexOption.IGNORE_CASE)
 
     /**
-     * A file is treated as real synced lyrics only if it is non-empty and at least one of the first lines
-     * carries an LRC timestamp. This avoids promoting empty or plain-text `.lrc` placeholders.
+     * A file holds real synced lyrics only when its lines are timed through the song. Empty files, plain text, and
+     * plain text saved with every line at 00:00 (older versions did that) don't count, so such songs can be
+     * fetched again.
      */
     fun isSyncedLrc(file: File): Boolean {
-        if (!file.exists() || file.length() == 0L) return false
-        return runCatching {
-            file.useLines { lines -> lines.take(80).any { timestampRegex.containsMatchIn(it) } }
-        }.getOrDefault(false)
+        if (!file.isFile || file.length() == 0L || file.length() > MAX_LRC_BYTES) return false
+        return try {
+            isSyncedContent(file.readText())
+        } catch (e: IOException) {
+            false // unreadable: as good as missing
+        }
     }
 
     /** Same synced-vs-plain call as [isSyncedLrc], but for an in-memory body (e.g. lyrics embedded in tags). */
-    fun isSyncedContent(lyrics: String): Boolean =
-        lyrics.lineSequence().take(200).any { timestampRegex.containsMatchIn(it) }
+    fun isSyncedContent(lyrics: String): Boolean = LrcQuality.isTimed(lyrics)
+
+    /** Far beyond any lyrics file; keeps a mislabelled file from being read into memory. */
+    private const val MAX_LRC_BYTES = 2_000_000L
 
     /**
      * Ensures `<stem>.lrc` exists next to [audioPath] if any usable variant is present.
@@ -108,6 +111,9 @@ object LrcPrescan {
         // Prefer a candidate that is actually synced; fall back to the first that exists.
         val best = candidates.firstOrNull { isSyncedLrc(it) } ?: candidates.firstOrNull()
             ?: return embeddedFallback()
+
+        // An unsynced private file is no better than the lyrics that are already there.
+        if (target.exists() && target.length() > 0L && !isSyncedLrc(best)) return embeddedFallback()
 
         // Replace a stale/empty target if present, then move the private file into place.
         if (target.exists()) target.delete()

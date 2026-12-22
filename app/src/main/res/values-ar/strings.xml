@@ -13,16 +13,13 @@
     <string name="download_complete">اكتمل التنزيل</string>
     <string name="success">نجح: %1$d</string>
     <string name="failed">فشل: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">وُصِلَ إلى حد طلبات واجهة سپوتيفاي البرمجيّة (API) الأقصى</string>
     <string name="please_try_again_later">أَعِدْ المحاولة لاحقاً</string>
     <string name="save_lrc_file">احفظ ملف .lrc</string>
     <string name="no_results">لا نتائج</string>
     <string name="unknown">مجهول</string>
     <string name="extra_what_is_songsync">يمكنك البحث أيضاً عن أغانٍ محدَّدة لتحصل على كلماتها (وتحفظها في التنزيلات).</string>
     <string name="app_version">إصدار التطبيق: %1$s</string>
-    <string name="spotify_for_developers">سپوتيفاي للمطورين</string>
     <string name="about_songsync">عن سونغ‌سينك (MusicResync)</string>
-    <string name="how_we_get_lyrics">يستخدم سونغ‌سينك (MusicResync) واجهة سپوتيفاي‌ليرِكس (SpotifyLyrics) البرمجية للوصول لكلمات الأغاني. تجد المزيد حولها على صفحة غِت‌هَب (GitHub) الخاصة بهم.</string>
     <string name="view_on_github">اِعرِض في غِت‌هَب</string>
     <string name="contributors">المساهمون</string>
     <string name="source_code">شفرة المصدر</string>
@@ -61,12 +58,8 @@
     <string name="save">اِحفَظ</string>
     <string name="credentials_saved">حُفِظَت بيانات الدخول</string>
     <string name="invalid_credentials">بيانات الدخول غير صالحة</string>
-    <string name="spotify_client_secret">سر عميل سپوتيفاي</string>
-    <string name="spotify_client_id">مُعرِّف عميل سپوتيفاي</string>
-    <string name="way_to_get_token">كيف تحصل على رمز سپوتيفاي</string>
     <string name="cant_be_empty">لا يمكن أن تكون الحقول فارغة</string>
     <string name="default_keys">بيانات دخول الواجهة البرمجية الافتراضية</string>
-    <string name="web_player_keys">واجهة مُشغِّل الوِب البرمجية</string>
     <string name="custom_keys">بيانات دخول مُخصَّصة للواجهة البرمجية</string>
     <string name="theme">السِّمة</string>
     <string name="set_sd_path">حدِّد مسار كرت ذاكرة SD الخاص بك هُنا. يلزم هذا في إصدار نظام آندرويد العاشر (١٠) وما دونه.</string>
@@ -87,7 +80,6 @@
     <string name="we_are_open_source">سونغ‌سينك (MusicResync) مشروع مفتوح المصدر. تجد شفرة المصدر على غِت‌هَب.</string>
     <string name="lyrics_copied_to_clipboard">نُسِخَت الكلمات إلى الحافظة</string>
     <string name="invert_selection">اعكس التحديد</string>
-    <string name="change_api_strategy">يمكنكَ تجربة طرق أخرى لتتَّصل بشبكة سپوتيفاي في الإعدادات.</string>
     <plurals name="this_will_download_lyrics_for_all_songs">
         <item quantity="zero">سيؤدي هذا لتنزيل كلمات أغنية واحدة. ستُستَبدَل كلمات الأغنية الحالية بكلمات جديدة، وقد يكون أقل دقة من تنزيل كلمات الأغاني واحدةً تلو الأخرى. أمتأكد أنك تريد المتابعة؟</item>
         <item quantity="one">سيؤدي هذا لتنزيل كلمات أغنية واحدة. ستُستَبدَل كلمات الأغنية الحالية بكلمات جديدة، وقد يكون أقل دقة من تنزيل كلمات الأغاني واحدةً تلو الأخرى. أمتأكد أنك تريد المتابعة؟</item>

@@ -9,67 +9,66 @@ import pl.lambada.songsync.domain.model.lyrics_providers.others.LyricsPlusWord
 import pl.lambada.songsync.util.ext.toLrcTimestamp
 import pl.lambada.songsync.util.networking.Ktor.client
 import pl.lambada.songsync.util.networking.Ktor.json
+import java.io.IOException
 
 /**
- * LyricsPlus provider (github.com/ibratabian17/YouLyPlus backend): word-by-word (enhanced LRC) and line-synced
- * lyrics behind a direct title/artist/duration query — no search/offset pagination. Several community mirrors
- * serve the same API; we walk them in order and remember the last one that answered, so a dead mirror is only
- * paid for once per run.
+ * LyricsPlus (github.com/ibratabian17/YouLyPlus backend): word-by-word and line-synced lyrics for a
+ * title/artist/length, with no search step. The service picks the song itself and can pick a different one, so
+ * [find] reports what it picked and the caller has to check it.
  */
 class LyricsPlusAPI {
 
-    companion object {
-        // Mirror list from the YouLyPlus project (see issue #4), checked 2026-10-17. The two Vercel deployments
-        // (lyricsplus-seven, lyrics-plus-backend) are disabled by their owners and the prjktla Cloudflare worker
-        // is gone, so they were dropped instead of costing every lookup three dead round trips.
-        private val BASE_URLS = listOf(
-            "https://lyricsplus.prjktla.my.id",   // main server
-            "https://lyricsplus.binimum.org",     // binimum's alternate server
-            "https://lyricsplus.atomix.one",      // meow's mirror
-        )
-
-        @Volatile
-        private var lastWorkingServer: String? = null
-    }
-
-    private fun prioritizedServers(): List<String> {
-        val last = lastWorkingServer
-        return if (last != null && last in BASE_URLS) listOf(last) + BASE_URLS.filter { it != last }
-        else BASE_URLS
-    }
-
     /**
-     * Fetches lyrics for [title]/[artist] (optionally narrowed by [durationSec] and [album]) and returns them
-     * as LRC — enhanced (word-by-word) when the service has a "Word" body, plain line-synced otherwise.
-     * Returns null when no mirror has a match.
+     * What the service answered: [lrc] when the lyrics are timed, [plain] when they are only text, and the song
+     * they belong to (null fields when the service doesn't say).
      */
-    suspend fun getSyncedLyrics(
+    data class Result(
+        val lrc: String?,
+        val plain: String?,
+        val title: String?,
+        val artist: String?,
+        val album: String?,
+        val durationSec: Double?,
+    )
+
+    /** The lyrics the service has for [title] by [artist], or null when it has none. */
+    suspend fun find(
         title: String,
         artist: String,
         durationSec: Int? = null,
         album: String? = null,
         multiPersonWordByWord: Boolean = false,
-    ): String? {
+    ): Result? {
         if (title.isBlank() || artist.isBlank()) return null
 
-        for (baseUrl in prioritizedServers()) {
-            val response = runCatching {
-                val res = client.get("$baseUrl/v2/lyrics/get") {
-                    parameter("title", title)
-                    parameter("artist", artist)
-                    if (durationSec != null && durationSec > 0) parameter("duration", durationSec)
-                    if (!album.isNullOrBlank()) parameter("album", album)
-                }
-                val body = res.bodyAsText(Charsets.UTF_8)
-                if (res.status.value !in 200..299 || body.isBlank()) null
-                else json.decodeFromString<LyricsPlusResponse>(body)
-            }.getOrNull()
-
-            if (response?.lyrics.isNullOrEmpty()) continue
-            lastWorkingServer = baseUrl
-            return convertToLrc(response!!, multiPersonWordByWord)
+        val http = client.get("$BASE_URL/v2/lyrics/get") {
+            parameter("title", title)
+            parameter("artist", artist)
+            if (durationSec != null && durationSec > 0) parameter("duration", durationSec)
+            if (!album.isNullOrBlank()) parameter("album", album)
         }
-        return null
+        if (http.status.value >= 500 || http.status.value == 429)
+            throw IOException("LyricsPlus failed: HTTP ${http.status.value}")
+        val body = http.bodyAsText(Charsets.UTF_8)
+        if (http.status.value !in 200..299 || body.isBlank()) return null
+
+        return toResult(json.decodeFromString<LyricsPlusResponse>(body), multiPersonWordByWord)
+    }
+
+    internal fun toResult(response: LyricsPlusResponse, multiPersonWordByWord: Boolean): Result? {
+        val lines = response.lyrics?.takeIf { it.isNotEmpty() } ?: return null
+        // "None" lyrics have no times: every line says 0, which would show the whole song at once.
+        val timed = !response.type.equals("None", ignoreCase = true) && lines.any { it.time > 0 }
+        val song = response.processingTime?.selectedSongMetadata
+        return Result(
+            lrc = if (timed) convertToLrc(response, multiPersonWordByWord) else null,
+            plain = if (timed) null else lines.joinToString("\n") { it.text.trim() }.trim().ifBlank { null },
+            title = song?.title ?: response.metadata?.title,
+            artist = song?.artist ?: response.metadata?.artist,
+            album = song?.album ?: response.metadata?.album,
+            // For QQ Music songs the service repeats the length it was asked for, whatever the song's own length is.
+            durationSec = song?.duration?.takeUnless { song.source.equals("QQ Music", ignoreCase = true) },
+        )
     }
 
     /**
@@ -117,13 +116,18 @@ class LyricsPlusAPI {
     /** Appends `<begin>word <end>` blocks, deduplicating an end stamp that equals the next word's begin. */
     private fun appendWordByWord(sb: StringBuilder, words: List<LyricsPlusWord>) {
         for (word in words) {
-            val text = word.text.trim()
-            if (text.isEmpty()) continue
+            if (word.text.isBlank()) continue
             val begin = "<${word.time.toInt().toLrcTimestamp()}>"
             val end = "<${(word.time + word.duration).toInt().toLrcTimestamp()}>"
             if (!sb.endsWith(begin)) sb.append(begin)
-            sb.append(text).append(' ')
+            // A syllable carries its own trailing space; one without it belongs to the same word as the next.
+            sb.append(word.text.trimStart())
             sb.append(end)
         }
+    }
+
+    private companion object {
+        // The only mirror still answering (checked 2026-12-21); the others are gone and cost a timeout each.
+        const val BASE_URL = "https://lyricsplus.binimum.org"
     }
 }

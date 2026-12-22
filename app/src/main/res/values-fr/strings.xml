@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="spotify_client_id">ID client Spotify</string>
     <string name="batch_download_lyrics">Télécharger les lots de paroles</string>
     <string name="embed_non_local_song_error">Vous avez essayé d\'intégrer les paroles dans un fichier non local. Abandon de l\'opération.</string>
     <string name="checking_for_updates">Vérification des mises à jour</string>
     <string name="artist_name_no_args">Nom de l\'artiste</string>
-    <string name="spotify_api_rate_limit_reached">Limite de l\'API Spotify atteinte</string>
     <string name="search">Recherche</string>
     <string name="what_is_songsync">MusicResync est une application qui vous permet de télécharger des paroles synchronisées (fichiers .lrc) pour votre bibliothèque musicale locale.</string>
     <string name="duration">Durée</string>
@@ -31,7 +29,6 @@
     <string name="unknown">Inconnu</string>
     <string name="extra_what_is_songsync">Vous pouvez également rechercher des chansons spécifiques pour obtenir leurs paroles (et les enregistrer en les téléchargeants).</string>
     <string name="app_version">Version de l\'application : %1$s</string>
-    <string name="spotify_for_developers">Spotify pour les développeurs</string>
     <string name="about_songsync">À propos de MusicResync</string>
     <string name="view_on_github">Voir sur GitHub</string>
     <string name="we_are_open_source">MusicResync est un projet open source. Vous pouvez trouver le code source sur GitHub.</string>
@@ -55,11 +52,8 @@
     <string name="restart_the_app">Redémarrez l\'application pour que les modifications prennent effet</string>
     <string name="pure_black_theme">Thème noir pur</string>
     <string name="custom_keys">Informations d\'identification API personnalisées</string>
-    <string name="web_player_keys">API du lecteur Web</string>
     <string name="default_keys">Informations d\'identification API par défaut</string>
     <string name="cant_be_empty">Les champs ne peuvent pas être vides</string>
-    <string name="way_to_get_token">Comment obtenir un jeton Spotify</string>
-    <string name="spotify_client_secret">Secret du client Spotify</string>
     <string name="invalid_credentials">Informations d\'identification non valides</string>
     <string name="credentials_saved">Informations d\'identification enregistrées</string>
     <string name="save">Sauvegarder</string>
@@ -119,13 +113,11 @@
     <string name="by">par</string>
     <string name="error">Erreur</string>
     <string name="yes">Oui</string>
-    <string name="how_we_get_lyrics">MusicResync utilise l\'API SpotifyLyrics pour obtenir les paroles des chansons. Vous trouverez plus d\'informations sur l\'API SpotifyLyrics sur leur page GitHub.</string>
     <string name="year">Année</string>
     <string name="up_to_date">Vous utilisez la dernière version</string>
     <string name="disable_marquee">Désactiver le texte de sélection</string>
     <string name="set_sd_path_warn">Vous utilisez une ancienne version d\'Android. Assurez-vous d\'avoir défini le chemin d\'accès à la carte SD dans les paramètres. Si ce n\'est pas le cas, veuillez annuler cette boîte de dialogue et le définir.</string>
     <string name="theme">Thème</string>
-    <string name="change_api_strategy">Vous pouvez également essayer d\'autres moyens de vous connecter au réseau Spotify dans les paramètres.</string>
     <plurals name="this_will_download_lyrics_for_all_songs">
         <item quantity="one">Ceci téléchargera les paroles d\'une chanson. Les paroles existantes seront remplacées par les nouvelles. Ce téléchargement peut être moins précis que le téléchargement des paroles une par une. Voulez-vous vraiment continuer ?</item>
         <item quantity="many">Cela téléchargera les paroles de %1$d chansons. Les paroles existantes des chansons seront remplacées par de nouvelles. Cela peut être moins précis que de télécharger les paroles une par une. Êtes-vous sûr de vouloir continuer ?</item>

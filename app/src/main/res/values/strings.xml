@@ -35,7 +35,6 @@
     <string name="discard_fetched_lyrics_prompt">You found lyrics for this song but haven’t saved them yet. Discard the fetched lyrics and go back?</string>
     <string name="trying_provider">Trying %1$s…</string>
     <string name="this_may_take_a_minute">This can take a minute or two. We check multiple providers to find the best synced match.</string>
-    <string name="remove_current_lyrics">Remove current lyrics</string>
     <string name="auto_best_effort">Auto Best-Effort</string>
     <string name="manual_search">Manual Search</string>
     <string name="batch_download_lyrics">Batch download lyrics</string>
@@ -56,7 +55,6 @@
     <string name="success">Downloaded: %1$d</string>
     <string name="skipped">Skipped (already synced): %1$d</string>
     <string name="failed">Failed: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">Spotify API rate limit reached</string>
     <string name="please_try_again_later">Please try again later</string>
     <string name="save_lrc_file">Save .lrc file</string>
     <string name="no_results">No results</string>
@@ -66,16 +64,12 @@
     <string name="what_is_songsync">MusicResync is an app that lets you to download synced lyrics (.lrc files) for your local music library.</string>
     <string name="extra_what_is_songsync">You can also search for specific songs to get their lyrics (and save them to downloads).</string>
     <string name="app_version">App version: %1$s</string>
-    <string name="spotify_for_developers">Spotify for Developers</string>
-    <string name="spotifylyrics_api" translatable="false">SpotifyLyrics API</string>
     <string name="about_songsync">About MusicResync</string>
-    <string name="how_we_get_lyrics">MusicResync uses SpotifyLyrics API to get lyrics for songs. You can find more information about SpotifyLyrics API on their GitHub page.</string>
     <string name="view_on_github">View on GitHub</string>
     <string name="we_are_open_source">MusicResync is an open-source project. You can find the source code on GitHub.</string>
     <string name="contributors">Contributors</string>
     <string name="github" translatable="false">GitHub</string>
     <string name="telegram" translatable="false">Telegram</string>
-    <string name="spotify_api" translatable="false">Spotify API</string>
     <string name="source_code">Source code</string>
     <string name="developer">Developer</string>
     <string name="original_project">Original project: SongSync by Lambada10</string>
@@ -155,14 +149,9 @@
     <string name="save">Save</string>
     <string name="credentials_saved">Credentials saved</string>
     <string name="invalid_credentials">Invalid credentials</string>
-    <string name="spotify_client_secret">Spotify Client Secret</string>
-    <string name="spotify_client_id">Spotify Client ID</string>
-    <string name="way_to_get_token">Way to get Spotify token</string>
     <string name="cant_be_empty">Fields can\'t be empty</string>
     <string name="default_keys">Default API credentials</string>
-    <string name="web_player_keys">Web Player API</string>
     <string name="custom_keys">Custom API credentials</string>
-    <string name="change_api_strategy">You can also try alternative ways to connect to Spotify network in settings.</string>
     <string name="theme">Appearance</string>
     <string name="pure_black_theme">Pure black theme</string>
     <string name="restart_the_app">Restart the app for the changes to take effect</string>
@@ -304,14 +293,6 @@
     <string name="provider_status_failed">No match found</string>
     <string name="provider_status_not_tried">Not tried yet</string>
 
-    <!-- Spotify rotating-secret status (Settings) -->
-    <string name="spotify_secrets_title">Spotify security keys</string>
-    <string name="spotify_secrets_desc">Spotify rotates security keys every couple of days. MusicResync updates them automatically; refresh manually if Spotify stops finding songs.</string>
-    <string name="spotify_secrets_bundled">Using bundled keys. Spotify may not work until refreshed.</string>
-    <string name="spotify_secrets_fresh">Up to date · refreshed %1$s ago</string>
-    <string name="spotify_secrets_stale">May be outdated · refreshed %1$s ago. Spotify search may fail.</string>
-    <string name="spotify_secrets_refresh">Refresh</string>
-    <string name="spotify_secrets_refreshing">Refreshing…</string>
 
     <!-- Fast mode (Settings) -->
     <string name="fast_mode">Fast matching</string>
@@ -406,4 +387,10 @@
     <string name="player_unsaved_title">Save your changes?</string>
     <string name="player_unsaved_prompt">You changed the timing or the lyrics but didn\'t apply them.</string>
     <string name="player_discard">Discard</string>
+    <string name="find_lyrics_online">Find lyrics online</string>
+    <string name="remove_current_lyrics">Remove current lyrics</string>
+    <string name="back_5_seconds">Back 5 seconds</string>
+    <string name="lyrics_need_sync">Lyrics without timing</string>
+    <string name="save_failed">Couldn\'t save the lyrics: %1$s</string>
+    <string name="search_failed">Something went wrong while searching. Try again in a moment.</string>
 </resources>

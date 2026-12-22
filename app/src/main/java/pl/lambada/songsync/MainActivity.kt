@@ -16,7 +16,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.core.view.ViewCompat
 import androidx.navigation.compose.rememberNavController
@@ -24,7 +23,6 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import pl.lambada.songsync.data.UserSettingsController
 import pl.lambada.songsync.data.remote.lyrics_providers.LyricsProviderService
-import pl.lambada.songsync.data.remote.lyrics_providers.spotify.SpotifySecrets
 import pl.lambada.songsync.ui.Navigator
 import pl.lambada.songsync.ui.theme.MusicResyncTheme
 import pl.lambada.songsync.util.batch.BatchDownloadController
@@ -51,20 +49,12 @@ class MainActivity : ComponentActivity() {
 
         val dataStore = this.dataStore
         val userSettingsController = UserSettingsController(dataStore)
-        SpotifySecrets.init(applicationContext)
         checkOrCreateDownloadSubFolder()
         createNotificationChannel()
         handleBatchIntent(intent)
 
         setContent {
             val navController = rememberNavController()
-
-            LaunchedEffect(Unit) {
-                // Warm the Spotify secret cache in the background. Never blocks launch and never
-                // surfaces an error: Spotify is one optional provider and its token is fetched
-                // lazily on first use, not here.
-                SpotifySecrets.refresh()
-            }
 
             MusicResyncTheme(pureBlack = userSettingsController.pureBlack) {
                 // check in case user revoked permissions later

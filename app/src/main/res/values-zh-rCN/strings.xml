@@ -13,14 +13,12 @@
     <string name="download_complete">下载完成</string>
     <string name="success">成功: %1$d</string>
     <string name="failed">失败: %1$d</string>
-    <string name="spotify_api_rate_limit_reached">已达到Spotify API限制</string>
     <string name="please_try_again_later">请稍候再试</string>
     <string name="save_lrc_file">保存 .lrc 文件</string>
     <string name="no_results">没有结果</string>
     <string name="unknown">未知</string>
     <string name="what_is_songsync">MusicResync 是一款能够为你的本地曲库下载同步歌词 (.lrc 文件) 的应用。</string>
     <string name="app_version">应用版本: %1$s</string>
-    <string name="spotify_for_developers">面向开发者的 Spotify</string>
     <string name="about_songsync">关于 MusicResync</string>
     <string name="view_on_github">在 Github 上查看</string>
     <string name="we_are_open_source">MusicResync 是开源项目。你可以在 GitHub 上找到源代码。</string>
@@ -61,7 +59,6 @@
     <string name="developer">开发者</string>
     <string name="permission_denied">权限被拒绝</string>
     <string name="requires_higher_storage_permissions">本应用需要储存权限才能扫描你的音乐库和保存歌词。</string>
-    <string name="how_we_get_lyrics">MusicResync 使用 SpotifyLyrics API 来获取歌曲信息。你可以在 SpotifyLyrics 的GitHub主页上找到有关 SpotifyLyrics API 的更多信息。</string>
     <string name="search">搜索</string>
     <string name="copy_lyrics_to_clipboard">拷贝歌词至剪切板</string>
     <plurals name="this_will_download_lyrics_for_all_songs">
@@ -71,7 +68,6 @@
     <string name="synced_lyrics_summary">选中后当没找到已同步歌词时将从 Musixmatch 获取未同步歌词。</string>
     <string name="artist">艺术家</string>
     <string name="descending">降序</string>
-    <string name="change_api_strategy">你还可以在设置中尝试连接至Spotify的其他方式。</string>
     <string name="pure_black_theme">纯黑主题</string>
     <string name="thanks_to">致谢</string>
     <string name="provider">歌词提供方</string>
@@ -107,9 +103,7 @@
     <string name="settings">设置</string>
     <string name="date_added">创建时间</string>
     <string name="date_modified">修改时间</string>
-    <string name="way_to_get_token">如何获取Spotify密钥</string>
     <string name="cant_be_empty">不能为空</string>
-    <string name="web_player_keys">网络播放器API</string>
     <string name="set_sd_path">在此设置 SD 卡路径，安卓 10 及以下系统需要这样做。</string>
     <string name="set_sd_path_warn">您使用的是旧版本的 Android 系统。请确保已在设置中设置 SD 卡路径。如果没有，请取消此对话框并进行设置。</string>
     <string name="syncedlyrics_py">已同步的歌词（网易云音乐和Lrclib）</string>
@@ -135,8 +129,6 @@
     <string name="include_romanization_summary">从网易获得歌词时包括罗马化歌词</string>
     <string name="include_romanization">包含罗马化歌词</string>
     <string name="multi_person_word_by_word_summary2">从受支持的提供商处获得歌词时使用多人歌词</string>
-    <string name="spotify_client_secret">Spotify 客户端 Secret</string>
-    <string name="spotify_client_id">Spotify 客户端 ID</string>
     <string name="disable_marquee">停用 Marquee 文本</string>
     <string name="disable_marquee_summary">在应用中停用文本移动动画</string>
     <string name="offset">偏移</string>

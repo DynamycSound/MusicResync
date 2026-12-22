@@ -13,7 +13,6 @@
     <string name="no_results">Không có kết quả</string>
     <string name="unknown">Không xác định</string>
     <string name="app_version">Phiên bản ứng dụng: %1$s</string>
-    <string name="spotify_for_developers">Spotify dành cho Nhà phát triển</string>
     <string name="about_songsync">Về MusicResync</string>
     <string name="view_on_github">Xem trên GitHub</string>
     <string name="we_are_open_source">MusicResync là một dự án mã nguồn mở. Bạn có thể tìm mã nguồn trên GitHub.</string>
@@ -55,7 +54,6 @@
     <string name="clear_sd_card_path">Xoá vị trí đến thẻ nhớ</string>
     <string name="set_sd_card_path">Cài đặt vị trí đến thẻ nhớ</string>
     <string name="set_sd_path_warn">Nếu bạn đang sử dụng phiên bản Android cũ. Vui lòng chắc chắn rằng bạn đã cài đặt vị trí đến thẻ nhớ trong cài đặt (ứng dụng này). Nếu chưa hãy huỷ bỏ hộp thoại này và cài đặt nó.</string>
-    <string name="change_api_strategy">Bạn cũng có thể thử các cách kết nối đến Spotify khác nhau trong cài đặt.</string>
     <string name="get_lyrics">Lấy lời bài hát</string>
     <string name="cancel">Huỷ bỏ</string>
     <string name="ok">OK</string>
@@ -67,7 +65,6 @@
     <string name="no_internet_server">Không có kết nối mạng hoặc máy chủ đã bị sập</string>
     <string name="what_is_songsync">MusicResync là một ứng dụng giúp bạn tải xuống lời bài hát (tệp .lrc) cho thư viện nhạc của bạn.</string>
     <string name="extra_what_is_songsync">Bạn cũng có thể tìm kiếm một bài hát cụ thể để lấy lời bài hát (và lưu nó lại).</string>
-    <string name="how_we_get_lyrics">MusicResync sử dụng API SpotifyLyrics để lấy lời của bài hát. Bạn có thể tìm hiểu thêm thông tin về API SpotifyLyrics trên trang GitHub của họ.</string>
     <string name="permission_denied">Quyền truy cập bị từ chối</string>
     <string name="requires_higher_storage_permissions">Ứng dụng này cần quyền truy cập vào bộ nhớ để quét thư viện nhạc của bạn và lưu lời bài hát.</string>
     <string name="song_name_no_args">Tên bài hát</string>
@@ -83,13 +80,8 @@
     <string name="filters">Bộ lọc</string>
     <string name="no_lyrics_only">Chỉ hiện những bài hát không có lời</string>
     <string name="cant_be_empty">Không được bỏ trống trường</string>
-    <string name="spotify_api_rate_limit_reached">Đã đạt giới hạn của API Spotify</string>
     <string name="invalid_credentials">Thông tin đăng nhập bị sai</string>
-    <string name="spotify_client_secret">Spotify Client Secret</string>
-    <string name="spotify_client_id">Spotify Client ID</string>
-    <string name="way_to_get_token">Cách để lấy token Spotify</string>
     <string name="default_keys">Thông tin đăng nhập API mặc định</string>
-    <string name="web_player_keys">Web Player API</string>
     <string name="please_do_not_close_the_app_this_may_take_a_while">Vui lòng đừng đóng ứng dụng, quá trình này có thể sẽ hơi lâu một chút</string>
     <string name="error_checking_for_updates">Có lỗi khi đang kiểm tra bản cập nhật</string>
     <string name="showing_lyrics_for">Hiện lời bài hát trong</string>
