@@ -31,7 +31,7 @@ sealed interface LiveLyrics {
     data object Searching : LiveLyrics
 
     /** [source] is the provider the lyrics came from, or null when they come from the song's own file. */
-    data class Synced(val lines: List<LyricLine>, val source: Providers?) : LiveLyrics
+    data class Synced(val lines: List<LyricLine>, val source: Providers?, val lrc: String) : LiveLyrics
     data class Plain(val text: String, val source: Providers?) : LiveLyrics
 
     /** [provider] is set when the user picked one source and it has nothing for this song. */
@@ -40,7 +40,7 @@ sealed interface LiveLyrics {
 }
 
 /**
- * Finds lyrics for whatever another app is playing, for the live (read-only, follows the player) lyrics view.
+ * Finds lyrics for whatever another app is playing.
  * A library file's own lyrics win; otherwise the same matching engine as the search screen runs in fast mode, since
  * the song is already playing. The user can also pick one source by hand. Nothing is written anywhere.
  */
@@ -70,7 +70,8 @@ class LiveLyricsViewModel(
     private val results = HashMap<String, LiveLyrics>()
 
     private fun keyOf(track: NowPlayingTrack, localPath: String?, provider: Providers?) =
-        listOf(track.packageName, track.title, track.artist, localPath, provider?.name).joinToString("|")
+        listOf(track.packageName, track.title, track.artist, track.album, track.durationMs, localPath, provider?.name)
+            .joinToString("|")
 
     /** Shows lyrics from [provider] only (null: back to the automatic best match) for the current song. */
     fun pickProvider(provider: Providers?) {
@@ -133,7 +134,7 @@ class LiveLyricsViewModel(
     }
 
     private fun FoundLyrics.toLiveLyrics(): LiveLyrics? =
-        if (synced) parseSyncedLrc(text).takeIf { it.isNotEmpty() }?.let { LiveLyrics.Synced(it, provider) }
+        if (synced) parseSyncedLrc(text).takeIf { it.isNotEmpty() }?.let { LiveLyrics.Synced(it, provider, text) }
         else lrcToPlainText(text).takeIf { it.isNotBlank() }?.let { LiveLyrics.Plain(it, provider) }
 
     /** The song as the matcher sees it, plus the readings of its title/artist to search for. */
@@ -160,7 +161,7 @@ class LiveLyricsViewModel(
             ?: runCatching { EmbeddedLyrics.read(path) }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: return null
         val synced = parseSyncedLrc(text)
-        if (synced.isNotEmpty()) return LiveLyrics.Synced(synced, null)
+        if (synced.isNotEmpty()) return LiveLyrics.Synced(synced, null, text)
         return lrcToPlainText(text).takeIf { it.isNotBlank() }?.let { LiveLyrics.Plain(it, null) }
     }
 

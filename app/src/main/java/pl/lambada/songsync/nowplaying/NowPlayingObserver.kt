@@ -24,6 +24,8 @@ data class NowPlayingTrack(
     val artwork: Bitmap?,
     /** The playing session, used by the live lyrics view to follow its position and send play/pause/seek. */
     val controller: MediaController? = null,
+    val mediaUri: String? = null,
+    val mediaId: String? = null,
 )
 
 /**
@@ -127,6 +129,8 @@ class NowPlayingObserver(
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON),
             controller = controller,
+            mediaUri = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_URI),
+            mediaId = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
         )
     }
 
@@ -134,7 +138,8 @@ class NowPlayingObserver(
         // Artwork often arrives in a second metadata update, so "has art" is part of the identity. The session
         // token is too: a player that restarts its session hands out a new controller for the same song.
         val key = track?.let {
-            listOf(it.packageName, it.title, it.artist, it.album, it.durationMs, it.artwork != null, it.controller?.sessionToken)
+            listOf(it.packageName, it.title, it.artist, it.album, it.durationMs, it.mediaUri, it.mediaId,
+                it.artwork != null, it.controller?.sessionToken)
         }
         if (key == lastKey && lastKey != null) return
         lastKey = key

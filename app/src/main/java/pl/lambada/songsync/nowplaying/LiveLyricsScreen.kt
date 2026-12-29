@@ -138,8 +138,7 @@ private fun offsetKey(track: NowPlayingTrack): String {
 /**
  * Live lyrics for the song another app is playing (Spotify, YouTube, Samsung Music…), opened from the Home
  * "Now playing" card. Follows that player: the current line is highlighted and kept in view, tapping a line seeks
- * there, and the controls drive the player itself. Read-only: nothing is saved, so streamed songs never get an
- * "add lyrics to file" step. Library songs show their own saved lyrics when they have them.
+ * there, and the controls drive the player itself. Library songs show their own saved lyrics when available.
  *
  * @param librarySongs the loaded library, to recognise a song a local player is playing.
  */
@@ -169,14 +168,17 @@ fun LiveLyricsScreen(
     }
 
     val current = track
-    LaunchedEffect(current?.packageName, current?.title, current?.artist, librarySongs.size) {
+    var loaded by remember { mutableStateOf<Pair<NowPlayingTrack, String?>?>(null) }
+    LaunchedEffect(current, librarySongs.size) {
         val playing = current ?: return@LaunchedEffect
+        val exact = withContext(Dispatchers.IO) { playing.localAudio(context) }
         val local = withContext(Dispatchers.Default) {
             val query = NowPlayingLogic.searchQuery(playing.title, playing.artist)
             NowPlayingLogic.findLocalMatch(playing.title, playing.artist, playing.durationMs, librarySongs)
                 ?: NowPlayingLogic.findLocalMatch(query.title, query.artist, playing.durationMs, librarySongs)
         }
-        viewModel.load(playing, local?.filePath)
+        viewModel.load(playing, exact?.path ?: local?.filePath)
+        loaded = playing to exact?.path
     }
 
     val controller = current?.controller
@@ -299,6 +301,11 @@ fun LiveLyricsScreen(
                 }
                 TrackHeader(current)
                 val lyrics = viewModel.lyrics
+                if (current == loaded?.first && lyrics is LiveLyrics.Synced) {
+                    androidx.compose.runtime.key(loaded, lyrics) {
+                        SaveLyricsButton(current, loaded?.second, lyrics.lrc, librarySongs)
+                    }
+                }
                 Box(
                     Modifier
                         .weight(1f)
