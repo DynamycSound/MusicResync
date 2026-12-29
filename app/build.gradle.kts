@@ -6,13 +6,16 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// The 16 KB aligned TagLib AAR requires API 23. Keep an API 21/22 build available.
+val legacyAndroid = providers.gradleProperty("legacyAndroid").orNull == "true"
+
 android {
     namespace = "pl.lambada.songsync"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.dynamycsound.musicresync"
-        minSdk = 21
+        minSdk = if (legacyAndroid) 21 else 23
         //noinspection OldTargetApi
         targetSdk = 35
         versionCode = 200
@@ -83,7 +86,7 @@ dependencies {
     implementation(libs.androidx.preference)
     implementation(libs.ktor.core)
     implementation(libs.ktor.cio)
-    implementation(libs.taglib)
+    implementation(if (legacyAndroid) libs.taglibLegacy else libs.taglib)
     implementation(libs.kotlin.onetimepassword)
     implementation(libs.datastore.preferences)
     implementation(libs.ui.tooling) //NOT RECOMMENDED
