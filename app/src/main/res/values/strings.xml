@@ -395,4 +395,12 @@
     <string name="no_internet_title">No internet connection</string>
     <string name="no_internet_message">Connect to Wi-Fi or mobile data, then try again.</string>
     <string name="search_failed">Something went wrong while searching. Try again in a moment.</string>
+    <string name="live_save_lrc">Save Lyrics (.lrc)</string>
+    <string name="live_choose_audio">Select the audio file</string>
+    <string name="live_find_audio">Search by filename or folder</string>
+    <string name="live_no_audio">No audio found. Check file access and your search.</string>
+    <string name="live_replace_lrc">Replace existing lyrics?</string>
+    <string name="live_saved_lrc">Saved %1$s</string>
+    <string name="live_storage_error">Check All files access and free space.</string>
+    <string name="live_searching_files">Finding audio files…</string>
 </resources>
